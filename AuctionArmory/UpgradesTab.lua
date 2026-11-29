@@ -13,9 +13,9 @@ local LibAHTab = LibStub("LibAHTab-1-0")
 
 local ROW_HEIGHT = 20
 local COLUMNS = {
-	{ key = "item", title = "Item", width = 314 },
+	{ key = "item", title = "Item", width = 309 },
 	{ key = "pick", title = "Pick", width = 92 },
-	{ key = "gain", title = "Gain", width = 52, right = true },
+	{ key = "gain", title = "Gain", width = 57, right = true },
 	{ key = "buyout", title = "Buyout", width = 84, right = true },
 	{ key = "net", title = "Net cost", width = 84, right = true },
 	{ key = "per", title = "Per point", width = 76, right = true },
