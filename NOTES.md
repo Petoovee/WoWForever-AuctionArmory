@@ -128,6 +128,14 @@ Each scan's timings and counts are saved per character in
 | `pending` | rows the client still hadn't loaded when scoring ended |
 | `rescore` | true when no new search was made (another character or scale) |
 
+## Buying: the purchase comes first
+
+`PlaceBid`, `StartCommoditiesPurchase` and `ConfirmCommoditiesPurchase` must be the first thing
+the Buy button's click does. With other work before it in the same click (disabling the
+buttons, setting the status text, starting a timer), the game blocked the purchase with
+`ADDON_ACTION_BLOCKED ... UNKNOWN()`. Called first, it works (confirmed in game for gear).
+Keep it that way: no `pcall`, no timer, no callback and no other call before it.
+
 ## Not yet confirmed in the game
 
 The code checks these, and falls back where it can, but nobody has watched them work yet:
@@ -148,11 +156,6 @@ The code checks these, and falls back where it can, but nobody has watched them 
   bank's `BankFrameItem` buttons.
 - The mail recipient format, `First` + `CHARACTERNAME_SURNAME_SEPARATOR` + `Surname`.
 - The talent-tree reading through `C_Traits` groups.
-- Buying. `PlaceBid`, `StartCommoditiesPurchase` and `ConfirmCommoditiesPurchase` are only
-  allowed during the player's click. `PlaceBid`, called from the click through two `pcall`s,
-  was blocked (`ADDON_ACTION_BLOCKED ... UNKNOWN()`). All three are now called directly in the
-  Buy button's click, as other addons on this client do. Whether that fixed it still needs a
-  purchase in the game.
 
 ## Files outside the addons
 

@@ -64,6 +64,9 @@ function B.Auction(offer, forKey, done)
 		if done then done(false, "gold") end
 		return
 	end
+	-- The purchase must be the first thing the click does: with anything before it (disabling
+	-- buttons, a timer) the game blocked it. The bookkeeping comes after (see NOTES.md).
+	AH.PlaceBid(offer.auctionID, offer.buyout)
 	Queue.Hold(true)
 	Wait("auction", function(ok, why)
 		if ok then
@@ -72,9 +75,6 @@ function B.Auction(offer, forKey, done)
 		end
 		if done then done(ok, why) end
 	end, true, { auctionID = offer.auctionID })
-	-- Called straight from the click, with nothing in between: the game only lets an addon
-	-- buy during the player's own click. Through pcall, the game blocked it (see NOTES.md).
-	AH.PlaceBid(offer.auctionID, offer.buyout)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -148,13 +148,14 @@ end
 
 -- Step 3, quote: the server names the price of exactly that many. done(unit, total) or nil.
 function B.Quote(row, quantity, done)
+	AH.StartCommoditiesPurchase(row.itemID, quantity)   -- first thing in the click (see B.Auction)
 	Queue.Hold(true)
 	Wait("quote", done, false, { itemID = row.itemID, quantity = quantity })
-	AH.StartCommoditiesPurchase(row.itemID, quantity)   -- straight from the click (see B.Auction)
 end
 
 -- Step 4, confirm. done(ok, why).
 function B.Confirm(row, quantity, done)
+	AH.ConfirmCommoditiesPurchase(row.itemID, quantity)   -- first thing in the click (see B.Auction)
 	Wait("confirm", function(ok, why)
 		if ok then
 			ns.ConsumableScan.Bought(row, quantity)
@@ -162,7 +163,6 @@ function B.Confirm(row, quantity, done)
 		end
 		if done then done(ok, why) end
 	end, true)
-	AH.ConfirmCommoditiesPurchase(row.itemID, quantity)   -- straight from the click (see B.Auction)
 end
 
 -- Cancel at any step.

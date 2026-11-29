@@ -166,9 +166,7 @@ function BB.Gear(row, card)
 		end
 		b.ok:Enable()
 		b.ok:SetScript("OnClick", function()
-			b.ok:Disable()
-			b.cancel:Disable()
-			Status("Buying…")
+			-- The purchase first (see Buy.Auction), the box after.
 			ns.Buy.Auction(offer, card.key, function(ok, why)
 				b.cancel:Enable()
 				if ok then
@@ -180,6 +178,11 @@ function BB.Gear(row, card)
 					ns.Prices.Fresh(offer, Ready)
 				end
 			end)
+			if ns.Buy.Busy() then
+				b.ok:Disable()
+				b.cancel:Disable()
+				Status("Buying…")
+			end
 		end)
 	end
 	ns.Prices.Fresh(offer, Ready)
@@ -221,8 +224,7 @@ function BB.Consumable(row)
 			end
 			b.ok:Enable()
 			b.ok:SetScript("OnClick", function()
-				b.ok:Disable()
-				Status("Buying…")
+				-- The purchase first (see Buy.Auction), the box after.
 				ns.Buy.Auction({ auctionID = first.auctionID, buyout = first.buyout, link = first.link }, nil, function(ok, why)
 					if ok then
 						ns.ConsumableScan.Bought(row, 1)
@@ -232,6 +234,10 @@ function BB.Consumable(row)
 						Status(Why(why), "red")
 					end
 				end)
+				if ns.Buy.Busy() then
+					b.ok:Disable()
+					Status("Buying…")
+				end
 			end)
 		end)
 		return
@@ -284,9 +290,8 @@ function BB.Consumable(row)
 			local n = b.qty:GetNumberOrNil()
 			if not n or n <= 0 then return end
 			if not quoted then
-				-- Step 3: the server names the price of exactly that many.
-				b.ok:Disable()
-				Status("Asking the price of " .. n .. "…")
+				-- Step 3: the server names the price of exactly that many. The request first (see
+				-- Buy.Auction), the box after.
 				ns.Buy.Quote(row, n, function(unit, total)
 					if not b:IsShown() then return end
 					if not unit then
@@ -306,11 +311,12 @@ function BB.Consumable(row)
 					b.ok:SetLabel("Buy")
 					b.ok:Enable()
 				end)
+				if ns.Buy.Busy() then
+					b.ok:Disable()
+					Status("Asking the price of " .. n .. "…")
+				end
 			else
-				-- Step 4: confirm.
-				b.ok:Disable()
-				b.cancel:Disable()
-				Status("Buying…")
+				-- Step 4: confirm. The purchase first, the box after.
 				ns.Buy.Confirm(row, quoted, function(ok, why)
 					b.cancel:Enable()
 					if ok then
@@ -321,6 +327,11 @@ function BB.Consumable(row)
 						Estimate(quoted)
 					end
 				end)
+				if ns.Buy.Busy() then
+					b.ok:Disable()
+					b.cancel:Disable()
+					Status("Buying…")
+				end
 			end
 		end)
 	end)
