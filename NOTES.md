@@ -2,6 +2,24 @@
 
 How to keep the addon working. What it does and why is in `DESIGN.md`.
 
+## License
+
+AuctionArmory and AuctionArmory_Pawn are free software under the GNU Lesser General Public
+License, version 3 or (at your option) any later version. The LGPL is a set of extra
+permissions on top of the GPL, so both texts ship together: `COPYING.LESSER` (the LGPL) and
+`COPYING` (the GPL), at the top of the repository and in each addon folder, so a release zip
+carries them.
+
+    Copyright (C) 2026 petoovee
+
+Contributors add their own copyright line above when they contribute.
+
+What it means: changes to these files stay LGPL and open. Another addon that only works with
+AuctionArmory (a scorer of its own, say) can have any license.
+
+The bundled libraries keep their own licenses: LibAHTab is MIT
+(`AuctionArmory/Libs/LibAHTab/LICENSE`), LibStub is public domain.
+
 ## Layout
 
 The repository (`~/src/AuctionArmory`) holds one folder per addon, each linked into the
