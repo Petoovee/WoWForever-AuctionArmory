@@ -1,0 +1,41 @@
+## Interface: 16001
+## Title: AuctionArmory
+## Notes: Finds gear upgrades on the auction house, scored with your Pawn scales, puts together the best set for a budget, and lists the consumables worth buying.
+## Author: petoovee
+## Version: 1.0.0
+## Dependencies: Pawn
+## OptionalDeps: EllesmereUIBags
+## SavedVariables: AuctionArmoryDB
+## SavedVariablesPerCharacter: AuctionArmoryCharDB
+## IconTexture: Interface\AddOns\AuctionArmory\Textures\Icon
+## Category: Auctions
+
+Libs\LibStub\LibStub.lua
+Libs\LibAHTab\LibAHTab.lua
+
+Core.lua
+Pawn.lua
+Roster.lua
+Bought.lua
+Usable.lua
+Gear.lua
+Compare.lua
+Queue.lua
+Scan.lua
+Prices.lua
+Results.lua
+Plan.lua
+ConsumableData.lua
+ConsumableScan.lua
+Consumables.lua
+Buy.lua
+Bags.lua
+BagsEllesmere.lua
+Widgets.lua
+Mail.lua
+Filters.lua
+UpgradesTab.lua
+BudgetStrip.lua
+ConsumablesTab.lua
+BuyBox.lua
+Settings.lua

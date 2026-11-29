@@ -1,0 +1,579 @@
+-- AuctionArmory smoke test: loads every file of the TOC, in order, against a small stand-in
+-- for the game, and drives login, a gear scan, price checks, a purchase, the best set,
+-- consumables and the mail helper. It catches load errors, typos and broken wiring; it
+-- proves nothing about the real client. Run from the addon folder:  lua5.1 tools/smoke.lua
+
+local clock = 0
+local timers = {}
+local errors = {}
+
+---------------------------------------------------------------------------------------------
+-- The stand-in game
+---------------------------------------------------------------------------------------------
+
+local function noop() end
+_G.geterrorhandler = function() return function(e) errors[#errors + 1] = tostring(e) .. "\n" .. debug.traceback() end end
+_G.seterrorhandler = noop
+function _G.GetTime() return clock end
+function _G.debugprofilestop() return clock * 1000 end
+function _G.time() return 1800000000 + math.floor(clock) end
+function _G.wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function _G.strtrim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
+_G.strmatch = string.match
+_G.tinsert = table.insert
+function _G.issecretvalue() return false end
+function _G.securecallfunction(fn, ...) return fn(...) end
+function _G.BreakUpLargeNumbers(n) return tostring(n) end
+function _G.IsModifiedClick() return false end
+_G.ChatEdit_InsertLink = noop
+
+function _G.hooksecurefunc(a, b, c)
+	local t, name, fn = _G, a, b
+	if type(a) == "table" then t, name, fn = a, b, c end
+	local orig = t[name]
+	t[name] = function(...)
+		local r = { orig(...) }
+		fn(...)
+		return unpack(r)
+	end
+end
+
+local Timer = {}
+Timer.__index = Timer
+function Timer:Cancel() self.cancelled = true end
+_G.C_Timer = {
+	After = function(d, fn) timers[#timers + 1] = { at = clock + d, fn = fn } end,
+	NewTimer = function(d, fn)
+		local t = setmetatable({ at = clock + d, fn = fn }, Timer)
+		timers[#timers + 1] = t
+		return t
+	end,
+	NewTicker = function(d, fn, n)
+		local t = setmetatable({}, Timer)
+		local count = 0
+		local function Tick()
+			if t.cancelled then return end
+			count = count + 1
+			fn(t)
+			if not n or count < n then timers[#timers + 1] = { at = clock + d, fn = Tick, owner = t } end
+		end
+		timers[#timers + 1] = { at = clock + d, fn = Tick, owner = t }
+		return t
+	end,
+}
+
+-- Frames: every method exists; the ones that matter keep state.
+local frames = {}
+local Frame = {}
+local function MakeObject(kind, parent)
+	local o = { kind = kind, shown = kind ~= "Frame" or true, scripts = {}, parent = parent, points = 0,
+		w = 100, h = 20, text = "", checked = false, enabled = true, id = 0 }
+	return setmetatable(o, Frame)
+end
+local METHOD = { "^Set", "^Get", "^Is", "^Enable", "^Disable", "^Register", "^Unregister", "^Create",
+	"^Clear", "^Hook", "^Add", "^Lock", "^Unlock", "^Start", "^Stop", "^Play", "^Raise", "^Lower" }
+Frame.__index = function(self, k)
+	local v = rawget(Frame, k)
+	if v ~= nil then return v end
+	if type(k) == "string" then
+		for _, p in ipairs(METHOD) do if k:find(p) then return noop end end
+	end
+	return nil
+end
+function Frame:SetScript(name, fn) self.scripts[name] = fn end
+function Frame:GetScript(name) return self.scripts[name] end
+function Frame:HookScript(name, fn)
+	local old = self.scripts[name]
+	self.scripts[name] = function(...) if old then old(...) end fn(...) end
+end
+function Frame:Show()
+	if self.shown then return end
+	self.shown = true
+	if self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function Frame:Hide()
+	if not self.shown then return end
+	self.shown = false
+	if self.scripts.OnHide then self.scripts.OnHide(self) end
+end
+function Frame:SetShown(on) if on then self:Show() else self:Hide() end end
+function Frame:IsShown() return self.shown end
+function Frame:IsVisible()
+	local f = self
+	while f do
+		if not f.shown then return false end
+		f = f.parent
+	end
+	return true
+end
+function Frame:GetParent() return self.parent end
+function Frame:SetParent(p) self.parent = p end
+function Frame:CreateTexture() return MakeObject("Texture", self) end
+function Frame:CreateFontString() return MakeObject("FontString", self) end
+function Frame:SetText(t) self.text = t end
+function Frame:GetText() return self.text end
+function Frame:GetStringWidth() return #(tostring(self.text or "")) * 6 end
+function Frame:GetUnboundedStringWidth() return #(tostring(self.text or "")) * 6 end
+function Frame:SetWidth(w) self.w = w end
+function Frame:SetHeight(h) self.h = h end
+function Frame:SetSize(w, h) self.w, self.h = w, h end
+function Frame:GetWidth() return self.w end
+function Frame:GetHeight() return self.h end
+function Frame:GetSize() return self.w, self.h end
+function Frame:SetPoint() self.points = self.points + 1 end
+function Frame:ClearAllPoints() self.points = 0 end
+function Frame:GetNumPoints() return self.points end
+function Frame:GetPoint() return "CENTER", nil, "CENTER", 0, 0 end
+function Frame:GetFrameLevel() return 1 end
+function Frame:GetID() return self.id end
+function Frame:SetID(id) self.id = id end
+function Frame:IsEnabled() return self.enabled end
+function Frame:Enable() self.enabled = true end
+function Frame:Disable() self.enabled = false end
+function Frame:SetEnabled(on) self.enabled = on and true or false end
+function Frame:IsMouseOver() return false end
+function Frame:GetValue() return self.value or 0 end
+function Frame:SetValue(v) self.value = v; if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end end
+function Frame:GetMinMaxValues() return 0, 0 end
+function Frame:HasFocus() return false end
+function Frame:GetFont() return "Fonts\\FRIZQT__.TTF", 12 end
+function Frame:IsObjectType() return true end
+function Frame:GetName() return self.name end
+function Frame:GetAtlas() return nil end
+function Frame:GetTexture() return nil end
+function Frame:Click(...) if self.scripts.OnClick then self.scripts.OnClick(self, ...) end end
+function Frame:RegisterEvent(e) self.events = self.events or {}; self.events[e] = true end
+function Frame:UnregisterEvent(e) if self.events then self.events[e] = nil end end
+
+function _G.CreateFrame(kind, name, parent)
+	local f = MakeObject(kind, parent)
+	f.name = name
+	if kind ~= "Frame" or true then f.shown = true end
+	frames[#frames + 1] = f
+	if name then _G[name] = f end
+	return f
+end
+
+local function Fire(event, ...)
+	for _, f in ipairs(frames) do
+		if f.events and f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+	end
+end
+
+local function Step(dt)
+	clock = clock + (dt or 0.05)
+	local due = {}
+	for i = #timers, 1, -1 do
+		local t = timers[i]
+		if t.at <= clock then
+			table.remove(timers, i)
+			due[#due + 1] = t
+		end
+	end
+	for i = #due, 1, -1 do
+		local t = due[i]
+		if not t.cancelled and not (t.owner and t.owner.cancelled) then t.fn() end
+	end
+	for _, f in ipairs(frames) do
+		if f.scripts.OnUpdate and f:IsVisible() then f.scripts.OnUpdate(f, dt or 0.05) end
+	end
+end
+local function Run(seconds)
+	for _ = 1, math.floor(seconds / 0.05) do Step(0.05) end
+end
+
+-- Constants and enums.
+_G.Enum = {
+	ItemClass = { Consumable = 0, Weapon = 2, Armor = 4 },
+	AuctionHouseFilter = { PoorQuality = 0, CommonQuality = 1, UncommonQuality = 2, RareQuality = 3, EpicQuality = 4, LegendaryQuality = 5, ArtifactQuality = 6 },
+	AuctionHouseSortOrder = { Price = 0, Name = 1, Level = 2, Bid = 3, Buyout = 4 },
+	PowerType = { Mana = 0 },
+}
+_G.RAID_CLASS_COLORS = { SHAMAN = { colorStr = "ff0070de" } }
+_G.LOCALIZED_CLASS_NAMES_MALE = { SHAMAN = "Shaman" }
+_G.ITEM_QUALITY_COLORS = { [1] = { hex = "|cffffffff" }, [2] = { hex = "|cff1eff00" }, [3] = { hex = "|cff0070dd" } }
+_G.ITEM_MIN_LEVEL = "Requires Level %d"
+_G.ITEM_CLASSES_ALLOWED = "Classes: %s"
+_G.ITEM_SPELL_TRIGGER_ONUSE = "Use:"
+_G.INVTYPE_HEAD, _G.INVTYPE_FINGER, _G.INVTYPE_WEAPON = "Head", "Finger", "One-Hand"
+_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) print("chat: " .. m) end }
+_G.GameFontNormal = MakeObject("Font")
+_G.UIParent = CreateFrame("Frame", "UIParent")
+_G.GameTooltip = CreateFrame("GameTooltip", "GameTooltip")
+_G.ShoppingTooltip1 = CreateFrame("GameTooltip", "ShoppingTooltip1")
+_G.PanelTemplates_TabResize, _G.PanelTemplates_DeselectTab, _G.PanelTemplates_SelectTab = noop, noop, noop
+_G.Settings = {
+	RegisterCanvasLayoutCategory = function() return { GetID = function() return 1 end } end,
+	RegisterAddOnCategory = noop, OpenToCategory = function() print("settings opened") end,
+}
+_G.WOW_PROJECT_ID, _G.WOW_PROJECT_MAINLINE = 1, 1
+
+-- The character.
+local money = 50 * 10000
+function _G.GetMoney() return money end
+function _G.UnitName() return "Oxxy", "Mendhand" end
+function _G.UnitClass() return "Shaman", "SHAMAN", 7 end
+function _G.UnitRace() return "Troll", "Troll" end
+function _G.UnitLevel() return 30 end
+function _G.UnitPowerMax() return 1000 end
+function _G.CanDualWield() return false end
+function _G.IsPlayerSpell(id) return id == 9078 or id == 9077 or id == 9116 or id == 198 or id == 227 or id == 1180 end
+function _G.GetRealmName() return "" end
+
+-- Items: id -> { name, equipLoc, class, sub, req, sell, score, stack }
+local ITEMS = {
+	[100] = { "Worn Cap", "INVTYPE_HEAD", 4, 2, 20, 100, 10 },
+	[101] = { "Fine Cap", "INVTYPE_HEAD", 4, 2, 25, 300, 15 },
+	[102] = { "Grand Cap", "INVTYPE_HEAD", 4, 2, 28, 500, 22 },
+	[103] = { "Plate Cap", "INVTYPE_HEAD", 4, 4, 28, 500, 40 },          -- can't wear plate
+	[110] = { "Old Ring", "INVTYPE_FINGER", 4, 0, 10, 50, 3 },
+	[111] = { "Nice Ring", "INVTYPE_FINGER", 4, 0, 25, 200, 8 },
+	[112] = { "Great Ring", "INVTYPE_FINGER", 4, 0, 29, 900, 12 },
+	[120] = { "Old Mace", "INVTYPE_WEAPON", 2, 4, 20, 100, 10 },
+	[121] = { "Good Mace", "INVTYPE_WEAPON", 2, 4, 27, 400, 16 },
+	[122] = { "Big Axe", "INVTYPE_2HWEAPON", 2, 1, 27, 600, 30 },        -- untrained 2H axe
+	[130] = { "High Helm", "INVTYPE_HEAD", 4, 2, 40, 900, 50 },           -- too high
+	[200] = { "Elixir of Agility", nil, 0, 2, 20, 10, nil, 20 },
+	[201] = { "Healing Potion", nil, 0, 1, 15, 10, nil, 20 },
+	[202] = { "Mystery Draught", nil, 0, 1, 10, 10, nil, 20 },
+}
+-- Plenty of gear above the character's level, as on a real auction house.
+for i = 1, 300 do
+	ITEMS[1000 + i] = { "Filler " .. i, "INVTYPE_HEAD", 4, 2, 31 + (i % 30), 100, 60 }
+end
+local function IDOf(x)
+	if type(x) == "number" then return x end
+	return tonumber(tostring(x):match("item:(%d+)"))
+end
+local function Link(id) return ("|cff1eff00|Hitem:%d::::::::30:::::|h[%s]|h|r"):format(id, ITEMS[id][1]) end
+_G.C_Item = {
+	GetItemInfoInstant = function(x)
+		local id = IDOf(x)
+		local it = ITEMS[id]
+		if not it then return nil end
+		return id, "", "", it[2] or "", 1000 + id, it[3], it[4]
+	end,
+	GetItemInfo = function(x)
+		local id = IDOf(x)
+		local it = ITEMS[id]
+		if not it then return nil end
+		return it[1], Link(id), 2, 30, it[5], "", "", it[8] or 1, it[2] or "", 1000 + id, it[6]
+	end,
+	IsItemDataCachedByID = function() return true end,
+	RequestLoadItemDataByID = noop,
+	GetItemMaxStackSizeByID = function(id) return ITEMS[id] and ITEMS[id][8] or 1 end,
+	GetItemSubClassInfo = function(c, s) return "Kind" .. c .. "." .. s end,
+	GetDetailedItemLevelInfo = function() return 30 end,
+}
+local RED = { r = 1, g = 0.125, b = 0.125 }
+local WHITE = { r = 1, g = 1, b = 1 }
+_G.C_TooltipInfo = {
+	GetHyperlink = function(link)
+		local id = IDOf(link)
+		local it = ITEMS[id]
+		local lines = { { leftText = it[1], leftColor = WHITE } }
+		if it[4] == 4 and it[3] == 4 then lines[#lines + 1] = { leftText = "Head", rightText = "Plate", leftColor = WHITE, rightColor = RED } end
+		if it[3] == 2 and it[4] == 1 then lines[#lines + 1] = { leftText = "Two-Hand", rightText = "Axe", leftColor = WHITE, rightColor = RED } end
+		lines[#lines + 1] = { leftText = "Requires Level " .. it[5], leftColor = it[5] > 30 and RED or WHITE }
+		if id == 200 then lines[#lines + 1] = { leftText = "Use: Increases Agility by 25 for 1 hour.", leftColor = WHITE } end
+		if id == 201 then lines[#lines + 1] = { leftText = "Use: Restores 455 to 585 health.", leftColor = WHITE } end
+		if id == 202 then lines[#lines + 1] = { leftText = "Use: Does something odd.", leftColor = WHITE } end
+		return { lines = lines }
+	end,
+}
+_G.C_Container = {
+	GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
+	GetContainerItemID = function(bag, slot) local l = _G.BAGS[slot] return bag == 0 and l and IDOf(l) or nil end,
+	GetContainerItemLink = function(bag, slot) return bag == 0 and _G.BAGS[slot] or nil end,
+	UseContainerItem = function(bag, slot) print("attached bag " .. bag .. " slot " .. slot) end,
+}
+_G.BAGS = {}
+
+local WORN = { [1] = Link(100), [11] = Link(110), [16] = Link(120) }
+function _G.GetInventoryItemLink(_, slot) return WORN[slot] end
+function _G.GetInventoryItemID(_, slot) return WORN[slot] and IDOf(WORN[slot]) end
+
+-- Pawn.
+_G.PawnCommon = { Scales = {
+	["\"Classic\":SHAMAN2"] = { LocalizedName = "Shaman: Enhancement", ClassID = 7, SpecID = 2, Provider = "Classic", ProviderActive = true,
+		Values = { Agility = 1, Strength = 1, Intellect = 0.2, Stamina = 0.5 }, PerCharacterOptions = { ["Oxxy Mendhand"] = { Visible = true } } },
+}, ShowUpgradesOnTooltips = true, ShowValuesForUpgradesOnly = false }
+function _G.PawnIsReady() return true end
+function _G.PawnGetAllScalesEx() return { { Name = "\"Classic\":SHAMAN2", IsVisible = true } } end
+function _G.PawnGetItemData(link) return { link = link, id = IDOf(link) } end
+function _G.PawnGetSingleValueFromItem(item) local s = ITEMS[item.id][7] return s, s end
+function _G.PawnCanItemHaveStats(link) return ITEMS[IDOf(link)][2] ~= nil end
+function _G.PawnGetItemValue(stats, _, _, scale)
+	local v, total = PawnCommon.Scales[scale].Values, 0
+	for k, n in pairs(stats) do total = total + (v[k] or 0) * n end
+	return total
+end
+function _G.PawnShouldItemLinkHaveUpgradeArrow(link) return (ITEMS[IDOf(link)][7] or 0) > 10 end
+_G.PawnResetTooltips = noop
+function _G.PawnFindScaleForSpec() return "\"Classic\":SHAMAN2" end
+
+-- The auction house.
+local AHF = CreateFrame("Frame", "AuctionHouseFrame")
+AHF.Tabs = { CreateFrame("Button") }
+AHF.SetDisplayMode = noop
+AHF.SetTitle = noop
+local browse, searches = {}, {}
+local function Key(id) return { itemID = id, itemLevel = 30, itemSuffix = 0, battlePetSpeciesID = 0 } end
+local AUCTIONS = {   -- id -> { buyouts }
+	[101] = { 2000, 2500 }, [102] = { 9000 }, [103] = { 100 }, [111] = { 1500 }, [112] = { 30000 },
+	[121] = { 4000 }, [122] = { 3000 }, [130] = { 100 }, [110] = { 10 },
+}
+for i = 1, 300 do AUCTIONS[1000 + i] = { 500 + i } end
+local nextAuction = 1
+local auctionRows = {}
+for id, list in pairs(AUCTIONS) do
+	auctionRows[id] = {}
+	for _, b in ipairs(list) do
+		auctionRows[id][#auctionRows[id] + 1] = { auctionID = nextAuction, buyoutAmount = b, itemLink = Link(id), quantity = 1 }
+		nextAuction = nextAuction + 1
+	end
+end
+local lastSearch
+local allRows, shown = {}, 0
+local PAGE = 50
+local sampleAsked = {}
+_G.SHUFFLE = false
+_G.C_AuctionHouse = {
+	IsThrottledMessageSystemReady = function() return true end,
+	SendBrowseQuery = function(q)
+		allRows, browse = {}, {}
+		local consumables = q.itemClassFilters[1].classID == 0
+		local function Asked(it)
+			for _, f in ipairs(q.itemClassFilters) do
+				if f.classID == it[3] and (f.subClassID == nil or f.subClassID == it[4]) then return true end
+			end
+			return false
+		end
+		for id, it in pairs(ITEMS) do
+			if (it[3] == 0) == consumables and (consumables or AUCTIONS[id]) and Asked(it)
+				and (not q.minLevel or q.minLevel == 0 or it[5] >= q.minLevel) then
+				local min = consumables and 150 or math.huge
+				for _, r in ipairs(auctionRows[id] or {}) do min = math.min(min, r.buyoutAmount) end
+				allRows[#allRows + 1] = { itemKey = Key(id), minPrice = min, totalQuantity = 5, level = it[5] }
+			end
+		end
+		local byLevel = q.sorts[1].sortOrder == Enum.AuctionHouseSortOrder.Level
+		table.sort(allRows, function(a, b)
+			if byLevel and a.level ~= b.level then return a.level < b.level end
+			if a.minPrice ~= b.minPrice then return a.minPrice < b.minPrice end
+			return a.itemKey.itemID < b.itemKey.itemID
+		end)
+		if _G.SHUFFLE then
+			local seed = 12345
+			for i = #allRows, 2, -1 do
+				seed = (seed * 1103515245 + 12345) % 2147483648
+				local j = seed % i + 1
+				allRows[i], allRows[j] = allRows[j], allRows[i]
+			end
+		end
+		shown = math.min(PAGE, #allRows)
+		for i = 1, shown do browse[i] = allRows[i] end
+		C_Timer.After(0.1, function() Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end)
+	end,
+	GetBrowseResults = function() return browse end,
+	HasFullBrowseResults = function() return shown >= #allRows end,
+	RequestMoreBrowseResults = function()
+		local added = {}
+		for i = shown + 1, math.min(shown + PAGE, #allRows) do
+			browse[#browse + 1] = allRows[i]
+			added[#added + 1] = allRows[i]
+		end
+		shown = shown + #added
+		C_Timer.After(0.1, function() Fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", added) end)
+	end,
+	GetItemKeyRequiredLevel = function(key) return ITEMS[key.itemID][5] end,
+	GetItemKeySampleLink = function(key)
+		sampleAsked[key.itemID] = (sampleAsked[key.itemID] or 0) + 1
+		return Link(key.itemID)
+	end,
+	GetItemKeyInfo = noop,
+	SendSearchQuery = function(key)
+		lastSearch = key
+		searches[#searches + 1] = key.itemID
+		C_Timer.After(0.1, function()
+			if ITEMS[key.itemID][8] then Fire("COMMODITY_SEARCH_RESULTS_UPDATED", key.itemID)
+			else Fire("ITEM_SEARCH_RESULTS_UPDATED", key) end
+		end)
+	end,
+	GetNumItemSearchResults = function(key) return #(auctionRows[key.itemID] or {}) end,
+	GetItemSearchResultInfo = function(key, i) return auctionRows[key.itemID][i] end,
+	HasFullItemSearchResults = function() return true end,
+	RequestMoreItemSearchResults = noop,
+	GetNumCommoditySearchResults = function() return 2 end,
+	GetCommoditySearchResultInfo = function(_, i) return { unitPrice = 100 * i, quantity = 3 } end,
+	StartCommoditiesPurchase = function(_, n) C_Timer.After(0.1, function() Fire("COMMODITY_PRICE_UPDATED", 120, 120 * n) end) end,
+	ConfirmCommoditiesPurchase = function() C_Timer.After(0.1, function() Fire("COMMODITY_PURCHASE_SUCCEEDED") end) end,
+	CancelCommoditiesPurchase = noop,
+	PlaceBid = function(auctionID, amount)
+		money = money - amount
+		for id, rows in pairs(auctionRows) do
+			for i = #rows, 1, -1 do
+				if rows[i].auctionID == auctionID then table.remove(rows, i); _G.BAGS[1] = Link(id) end
+			end
+		end
+		C_Timer.After(0.1, function() Fire("AUCTION_HOUSE_PURCHASE_COMPLETED", auctionID) end)
+	end,
+}
+
+---------------------------------------------------------------------------------------------
+-- Load the TOC
+---------------------------------------------------------------------------------------------
+
+local ns = {}
+for line in io.lines("AuctionArmory.toc") do
+	if not line:match("^##") and line:match("%.lua%s*$") then
+		local path = line:gsub("\\", "/"):gsub("%s+$", "")
+		local chunk = assert(loadfile(path))
+		chunk("AuctionArmory", ns)
+	end
+end
+
+local function Check(cond, what)
+	if cond then print("ok   " .. what) else print("FAIL " .. what); errors[#errors + 1] = what end
+end
+
+Fire("ADDON_LOADED", "AuctionArmory")
+Fire("PLAYER_LOGIN")
+Run(2)
+Check(ns.Pawn.Ready(), "Pawn ready")
+Check(ns.Roster.Me() and ns.Roster.Me().level == 30, "card written")
+
+-- The auction house opens and the Upgrades tab is shown: it scans.
+Fire("AUCTION_HOUSE_SHOW")
+local up = _G.AuctionArmoryUpgradesFrame
+Check(up ~= nil, "Upgrades tab made")
+LibStub("LibAHTab-1-0"):SetSelected("AuctionArmoryUpgrades")
+Run(5)
+Check(ns.Scan.Phase() == "done", "scan done (" .. tostring(ns.Scan.Phase()) .. ")")
+local offers = ns.Scan.Offers() or {}
+local names = {}
+for _, o in ipairs(offers) do names[o.name] = o end
+Check(names["Fine Cap"] and names["Grand Cap"] and names["Nice Ring"] and names["Good Mace"], "candidates found")
+Check(not names["Plate Cap"] and not names["High Helm"], "unwearable gear left out")
+Check(names["Big Axe"] and names["Big Axe"].usable == "untrained", "untrained weapon kept aside")
+Check(names["Fine Cap"].priceKnown and names["Fine Cap"].buyout == 2000, "price checked")
+local st = ns.Scan.Stats()
+Check(st.early == true and st.browsed < #allRows, ("browse stopped early (%d of %d rows)"):format(st.browsed or 0, #allRows))
+Check(not sampleAsked[130], "above-level row dropped before its sample link")
+local platesSent = false
+for _, r in ipairs(allRows) do if r.itemKey.itemID == 103 then platesSent = true end end
+Check(not platesSent, "plate not asked for")
+
+-- The list shows rows; only what it shows was looked up.
+local lines = 0
+for _, f in ipairs(frames) do
+	if rawget(f, "lines") and rawget(f, "rowHeight") == 20 and #f.lines > lines then lines = #f.lines end
+end
+Check(lines >= 6, "list has rows (" .. lines .. ")")
+local searchedAxe = false
+for _, id in ipairs(searches) do if id == 122 then searchedAxe = true end end
+Check(not searchedAxe, "untrained axe not looked up (" .. table.concat(searches, ",") .. ")")
+-- A row tooltip for the played character leaves Pawn's options as they were.
+for _, f in ipairs(frames) do
+	if rawget(f, "line") and f.line.row and f.scripts.OnEnter then f.scripts.OnEnter(f) break end
+end
+Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options untouched")
+
+-- Hide worse deals and Top 1.
+ns.db.upgrades.topOn, ns.db.upgrades.topN = true, 1
+ns.Send("FILTERS_CHANGED")
+Run(1)
+ns.db.upgrades.topOn = false
+ns.Send("FILTERS_CHANGED")
+Run(1)
+
+-- Buy the Fine Cap.
+local cap = names["Fine Cap"]
+ns.BuyBox.Gear({ offer = cap, gain = 5, pct = 50 }, ns.Roster.Me())
+Run(1)
+local box
+for _, f in ipairs(frames) do if f.ok and f.cancel and f.qty then box = f end end
+Check(box and box.ok.enabled, "buy box ready")
+box.ok:Click()
+Run(2)
+Check(#ns.db.bought == 1, "purchase written down as bought")
+Check(cap.buyout == 2500, "price looked up again after buying (" .. tostring(cap.buyout) .. ")")
+
+-- The best set.
+ns.db.budget.on, ns.db.budget.buyout = true, 6000
+ns.Send("BUDGET_CHANGED")
+Run(2)
+local set = ns.BudgetStrip.LastSet()
+Check(set and set.b <= 6000 and #set.items > 0, "best set chosen (" .. (set and #set.items or 0) .. " items, " .. (set and set.b or 0) .. "c)")
+
+-- An alt list: another card.
+ns.db.cards["Oxxy Lightgiver"] = { key = "Oxxy Lightgiver", name = "Oxxy", last = "Lightgiver", class = "SHAMAN", classID = 7,
+	level = 25, gear = { Link(100) }, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
+ns.Roster.SetTarget("Oxxy Lightgiver")
+Run(3)
+Check(ns.Scan.Who() and ns.Scan.Who().key == "Oxxy Lightgiver", "rows scored again for the alt")
+for _, f in ipairs(frames) do
+	if rawget(f, "line") and f.line.row and f.scripts.OnEnter then f.scripts.OnEnter(f) break end
+end
+Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options restored after an alt tooltip")
+Check(ns.Scan.Stats().rescore == true, "same-class lower-level alt only rescores")
+ns.db.cards["Oxxy Highlevel"] = { key = "Oxxy Highlevel", name = "Oxxy", last = "Highlevel", class = "SHAMAN", classID = 7,
+	level = 45, gear = {}, weapons = { [4] = true }, armor = { [1] = true, [2] = true, [3] = true }, raceName = "Troll" }
+ns.Roster.SetTarget("Oxxy Highlevel")
+Run(3)
+Check(ns.Scan.Stats().rescore == nil and ns.Scan.Stats().who == "Oxxy Highlevel", "higher-level alt gets a new scan")
+ns.Roster.SetTarget("Oxxy Mendhand")
+Run(6)
+
+-- An order that can't be trusted: the browse reads to the end.
+_G.SHUFFLE = true
+ns.Scan.Start(ns.Roster.Me(), "\"Classic\":SHAMAN2")
+Run(8)
+local st2 = ns.Scan.Stats()
+Check(st2.early == false and st2.browsed == #allRows, ("shuffled order read in full (%d of %d)"):format(st2.browsed or 0, #allRows))
+_G.SHUFFLE = false
+
+-- Consumables.
+LibStub("LibAHTab-1-0"):SetSelected("AuctionArmoryConsumables")
+Run(5)
+local rows = ns.ConsumableScan.Rows() or {}
+Check(#rows == 3, "consumables read (" .. #rows .. ")")
+ns.db.consumables.all = true
+ns.Send("FILTERS_CHANGED")
+Run(1)
+local elixir
+for _, r in ipairs(rows) do if r.itemID == 200 then elixir = r end end
+if elixir then
+	ns.BuyBox.Consumable(elixir)
+	Run(1)
+	box.ok:Click()   -- quote
+	Run(1)
+	box.ok:Click()   -- confirm
+	Run(1)
+	Check(elixir.quantity == 4, "consumable bought")
+end
+
+-- The mail helper.
+ns.db.bought[1].to = "Oxxy Lightgiver"
+_G.MailFrame = CreateFrame("Frame", "MailFrame")
+_G.SendMailFrame = CreateFrame("Frame", "SendMailFrame")
+_G.SendMailNameEditBox = CreateFrame("EditBox", "SendMailNameEditBox")
+_G.SendMailSubjectEditBox = CreateFrame("EditBox", "SendMailSubjectEditBox")
+_G.GetSendMailItem = function() return nil end
+Fire("MAIL_SHOW")
+Run(1)
+local sendButton
+for _, f in ipairs(frames) do if f.group then sendButton = f end end
+Check(sendButton ~= nil, "mail strip offers a letter")
+if sendButton then sendButton:Click() end
+Check(SendMailNameEditBox:GetText() == "Oxxy Lightgiver", "letter addressed")
+
+-- Settings and bags.
+ns.Settings.Open()
+ns.Bags.Repaint()
+Fire("AUCTION_HOUSE_CLOSED")
+Run(1)
+
+print(("%d errors"):format(#errors))
+for _, e in ipairs(errors) do print(e) end
+os.exit(#errors == 0 and 0 or 1)

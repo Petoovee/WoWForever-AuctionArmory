@@ -4,7 +4,8 @@ AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. I
 with the player's Pawn scales and shows the best buys slot by slot. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
 
-**Status:** design only, no code yet.
+**Status:** built (version 1.0.0). The offline tests and the smoke test pass; it has not been
+tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
 Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed.
 
@@ -146,6 +147,21 @@ Three steps:
   relevant, its price is looked up then.
 - **Level floor:** with "gear at most N levels below", the browse query doesn't ask for
   gear below that level, so the scan gets shorter.
+- **Level ceiling, checked as it goes:** the browse is sorted by required level, read from
+  each row with `GetItemKeyRequiredLevel` (no item loading). It stops once it has read at least
+  200 rows and the last 100 rows in a row are above the character's level. This only happens
+  while the order holds: no more than 2% of rows out of level order, and no wearable row after
+  a run of 20 above-level rows. Otherwise it reads to the end.
+- **Only kinds the character can wear:** the browse asks only for the subclasses it can wear
+  now or once trained. That means weapons its class can learn (plus miscellaneous weapons and
+  fishing poles), rings, necks, trinkets and held items, cloth (every cloak is cloth), the
+  armor it has learned, and its class's relics. Rows the server sends of other kinds are
+  counted, then dropped.
+- **Cheap rejections first:** a row above the character's level or of a kind it can't learn
+  is dropped before its sample link, item data or tooltip is asked for.
+- **What a scan covers:** a list for another character reuses the rows only when the scan
+  covered it: its level within the ceiling, its kinds asked for, its level floor not lower.
+  Otherwise the list starts a new scan for it.
 - **Scoring runs a few milliseconds per frame,** so the game stays smooth.
 - **"Can equip right now"** comes from the item's tooltip data (`C_TooltipInfo`): any red
   line means no.
@@ -483,7 +499,14 @@ search, importing another addon's saved data.
 
 ---
 
-## 16. Open
+## 16. Decided while building
 
-1. **Settings page form:** a page inside the game's own Settings window (AddOns list), which
-   the tab's button opens, or a window of our own in the addon's gold look?
+1. **Settings page form:** a page inside the game's own Settings window (AddOns list), drawn
+   with the addon's own parts. The button on each tab opens it.
+2. **Skip rules as one rule:** Prices looks up only the offers the list (or the best set)
+   shows, in the order shown, and rebuilds the list as prices come in. This covers all three
+   skip rules in section 4, and late lookups follow from it.
+3. **Untrained weapons** are ticked on in the Filters menu's weapon kinds, where each one says
+   "(not trained yet)".
+4. **First scan:** a tab scans on its own the first time it is shown at each visit to the
+   auction house. The Scan button starts the next one.
