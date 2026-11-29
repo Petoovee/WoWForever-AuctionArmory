@@ -62,7 +62,7 @@ local SEPARATOR = Constants and Constants.CharacterNameSeparatorConsts
 	and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
 
 -- The played character's key: its full name, "First Surname" (Forever has no realms), the
--- same name Pawn files its per-character notes under.
+-- same name Pawn files its per-character notes under (AuctionArmory_Pawn relies on that).
 function R.MyKey()
 	local first, last = UnitName("player")
 	if not first then return nil end
@@ -92,7 +92,6 @@ local FILTER_DEFAULTS = {
 	buyoutOn = false, buyout = nil,  -- copper
 	bestArmor = false,
 	minGainOn = false, minGain = 5,  -- percent
-	levelsOn = false, levels = 10,
 	hands = "ANY",                   -- "TWO", "ONE" or "ANY"
 	kinds = {},                      -- [scale] = { [weapon subclass] = true/false }
 }
@@ -116,6 +115,14 @@ function R.Me()
 		Cards()[key] = card
 	end
 	return R.Get(key)
+end
+
+-- The lowest required level the lists take for the card's character, or nil for no limit.
+-- "Gear at most N levels below" is the same N for every character (an account setting).
+function R.Floor(card)
+	local u = ns.db and ns.db.upgrades
+	if not (u and u.levelsOn and u.levels) then return nil end
+	return math.max(1, (card.level or 1) - u.levels)
 end
 
 function R.IsMe(card) return card ~= nil and card.key == R.MyKey() end

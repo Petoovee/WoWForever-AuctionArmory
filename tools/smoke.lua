@@ -1,7 +1,8 @@
 -- AuctionArmory smoke test: loads every file of the TOC, in order, against a small stand-in
 -- for the game, and drives login, a gear scan, price checks, a purchase, the best set,
 -- consumables and the mail helper. It catches load errors, typos and broken wiring; it
--- proves nothing about the real client. Run from the addon folder:  lua5.1 tools/smoke.lua
+-- proves nothing about the real client. Run from the repository's top folder:
+--   lua5.1 tools/smoke.lua
 
 local clock = 0
 local timers = {}
@@ -424,14 +425,35 @@ _G.C_AuctionHouse = {
 -- Load the TOC
 ---------------------------------------------------------------------------------------------
 
-local ns = {}
-for line in io.lines("AuctionArmory.toc") do
-	if not line:match("^##") and line:match("%.lua%s*$") then
-		local path = line:gsub("\\", "/"):gsub("%s+$", "")
-		local chunk = assert(loadfile(path))
-		chunk("AuctionArmory", ns)
+-- Loads an addon's files in TOC order, each with the addon's own namespace.
+local function LoadTOC(addon)
+	local ns = {}
+	for line in io.lines(addon .. "/" .. addon .. ".toc") do
+		if not line:match("^##") and line:match("%.lua%s*$") then
+			local path = line:gsub("\\", "/"):gsub("%s+$", "")
+			local chunk = assert(loadfile(addon .. "/" .. path))
+			chunk(addon, ns)
+		end
 	end
+	return ns
 end
+
+-- The scorer addon is installed but loads only on demand, when AuctionArmory asks.
+local ADDONS = { "AuctionArmory", "AuctionArmory_Pawn" }
+local META = { AuctionArmory_Pawn = { ["X-AuctionArmory-Scorer"] = "Pawn" } }
+local demanded = {}
+_G.C_AddOns = {
+	GetNumAddOns = function() return #ADDONS end,
+	GetAddOnInfo = function(i) return ADDONS[i] end,
+	GetAddOnMetadata = function(name, field) return META[name] and META[name][field] end,
+	LoadAddOn = function(name)
+		demanded[#demanded + 1] = name
+		LoadTOC(name)
+		return true
+	end,
+}
+
+local ns = LoadTOC("AuctionArmory")
 
 local function Check(cond, what)
 	if cond then print("ok   " .. what) else print("FAIL " .. what); errors[#errors + 1] = what end
@@ -440,7 +462,9 @@ end
 Fire("ADDON_LOADED", "AuctionArmory")
 Fire("PLAYER_LOGIN")
 Run(2)
-Check(ns.Pawn.Ready(), "Pawn ready")
+Check(#demanded == 1 and demanded[1] == "AuctionArmory_Pawn", "scorer loaded on demand at login")
+Check(ns.Scorer.Ready(), "scorer ready")
+Check(ns.Scorer.Label() == "Pawn", "scorer is Pawn")
 Check(ns.Roster.Me() and ns.Roster.Me().level == 30, "card written")
 
 -- The auction house opens and the Upgrades tab is shown: it scans.
@@ -508,7 +532,8 @@ Check(set and set.b <= 6000 and #set.items > 0, "best set chosen (" .. (set and 
 
 -- An alt list: another card.
 ns.db.cards["Oxxy Lightgiver"] = { key = "Oxxy Lightgiver", name = "Oxxy", last = "Lightgiver", class = "SHAMAN", classID = 7,
-	level = 25, gear = { Link(100) }, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
+	level = 30, gear = { Link(100) }, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
+-- The same level, so the same floor (25): the rows cover it.
 ns.Roster.SetTarget("Oxxy Lightgiver")
 Run(3)
 Check(ns.Scan.Who() and ns.Scan.Who().key == "Oxxy Lightgiver", "rows scored again for the alt")
@@ -516,7 +541,14 @@ for _, f in ipairs(frames) do
 	if rawget(f, "line") and f.line.row and f.scripts.OnEnter then f.scripts.OnEnter(f) break end
 end
 Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options restored after an alt tooltip")
-Check(ns.Scan.Stats().rescore == true, "same-class lower-level alt only rescores")
+Check(ns.Scan.Stats().rescore == true, "same-class same-level alt only rescores")
+-- A lower floor than the scan's: gear below level 25 was never asked for, so a new scan.
+ns.db.cards["Oxxy Lowfloor"] = { key = "Oxxy Lowfloor", name = "Oxxy", last = "Lowfloor", class = "SHAMAN", classID = 7,
+	level = 25, gear = {}, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
+ns.Roster.SetTarget("Oxxy Lowfloor")
+Run(3)
+Check(ns.Scan.Stats().rescore == nil and ns.Scan.Stats().who == "Oxxy Lowfloor", "alt with a lower level floor gets a new scan")
+Check(ns.Scan.Stats().floor == 20, "new scan asks from level 20")
 ns.db.cards["Oxxy Highlevel"] = { key = "Oxxy Highlevel", name = "Oxxy", last = "Highlevel", class = "SHAMAN", classID = 7,
 	level = 45, gear = {}, weapons = { [4] = true }, armor = { [1] = true, [2] = true, [3] = true }, raceName = "Troll" }
 ns.Roster.SetTarget("Oxxy Highlevel")

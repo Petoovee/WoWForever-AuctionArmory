@@ -5,7 +5,7 @@
 --
 -- A snapshot:
 --   { slots = { [slotID] = item }, dualWield = bool, hands = "TWO"|"ONE"|"ANY",
---     oneHand = bool, twoHand = bool }   -- the last two: Pawn's weapon options
+--     oneHand = bool, twoHand = bool }   -- the last two: the scale's weapon options
 -- An item:
 --   { score = number, equipLoc = "INVTYPE_...", itemID = number, unique = bool }
 -- A placement:

@@ -1,7 +1,7 @@
 -- AuctionArmory: Settings
 -- The settings page, a page in the game's own Settings window (AddOns list), opened from
--- the button on the tabs. It holds the characters on the account, each with a Forget
--- button, and the bag-arrow switch. Everything else lives on the tabs.
+-- the button on the tabs. It holds the bag-arrow switch, the scorer to use, and the
+-- characters on the account, each with a Forget button. Everything else lives on the tabs.
 
 local _, ns = ...
 local S = {}
@@ -10,6 +10,8 @@ ns.Settings = S
 local W = ns.Widgets
 local panel, category, arrows
 local rows = {}
+local scorerTicks = {}
+local scorerHeading, scorerNote, reload, charHeading, charNote
 
 local function Ago(t)
 	if not t then return "never" end
@@ -22,9 +24,52 @@ end
 local function Refresh()
 	if not panel or not panel:IsVisible() then return end
 	arrows:SetChecked(ns.db.arrows)
+
+	-- The scorers installed, one tick each. A change takes a reload: a loaded addon can't
+	-- be unloaded.
+	local installed = ns.Scorer.Installed()
+	local loaded = ns.Scorer.Chosen()
+	local want = ns.db.scorer or (loaded and loaded.addon)
+	for _, t in ipairs(scorerTicks) do t:Hide() end
+	local y = -132
+	for i, s in ipairs(installed) do
+		local t = scorerTicks[i]
+		if not t then
+			t = W.Tick(panel, "", function(_, self)
+				ns.db.scorer = self.addon
+				Refresh()
+			end)
+			scorerTicks[i] = t
+		end
+		t.addon = s.addon
+		t:SetLabel(s.label .. "  |cff8c8780" .. s.addon .. "|r")
+		t:ClearAllPoints()
+		t:SetPoint("TOPLEFT", 18, y)
+		t:SetChecked(s.addon == want)
+		t:Show()
+		y = y - 24
+	end
+	local switching = loaded and want ~= loaded.addon
+	if #installed == 0 then
+		scorerNote:SetText("None installed. Without one nothing is scored; AuctionArmory_Pawn scores with Pawn.")
+	elseif switching then
+		scorerNote:SetText("Reload to switch. Until then " .. loaded.label .. " keeps scoring.")
+	else
+		scorerNote:SetText(ns.Scorer.Problem() or "Scoring with " .. ns.Scorer.Label() .. ".")
+	end
+	scorerNote:ClearAllPoints()
+	scorerNote:SetPoint("TOPLEFT", 16, y - 2)
+	reload:SetShown(switching and true or false)
+	y = y - (switching and 62 or 34)
+
+	charHeading:ClearAllPoints()
+	charHeading:SetPoint("TOPLEFT", 16, y)
+	charNote:ClearAllPoints()
+	charNote:SetPoint("TOPLEFT", charHeading, "BOTTOMLEFT", 0, -4)
+	y = y - 40
+
 	local cards = ns.Roster.All()
 	for _, r in ipairs(rows) do r:Hide() end
-	local y = -150
 	for i, card in ipairs(cards) do
 		local r = rows[i]
 		if not r then
@@ -71,7 +116,7 @@ local function Create()
 	title:SetPoint("TOPLEFT", 16, -16)
 	local sub = W.Text(panel, 12, "dim")
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-	sub:SetText("Upgrades and consumables from the auction house, scored with Pawn. Filters and the scale live on the tabs.")
+	sub:SetText("Upgrades and consumables from the auction house, scored by a scorer addon. Filters and the scale live on the tabs.")
 
 	arrows = W.Tick(panel, "Upgrade arrows in the bags", function(on)
 		ns.db.arrows = on
@@ -80,11 +125,17 @@ local function Create()
 	arrows:SetPoint("TOPLEFT", 18, -70)
 	arrows.tip = "Green: an upgrade you can put on now. Grey: an upgrade for when you reach its level."
 
-	local heading = W.Heading(panel, "Characters", 12)
-	heading:SetPoint("TOPLEFT", 16, -110)
-	local note = W.Text(panel, 11, "dim")
-	note:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", 0, -4)
-	note:SetText("A character is written down while it is played. Log in with an alt once to make lists for it.")
+	scorerHeading = W.Heading(panel, "Scored with", 12)
+	scorerHeading:SetPoint("TOPLEFT", 16, -110)
+	scorerNote = W.Text(panel, 11, "dim")
+	scorerNote:SetWidth(520)
+	reload = W.Button(panel, "Reload", 80, 20, function() ReloadUI() end)
+	reload:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, -6)
+	reload:Hide()
+
+	charHeading = W.Heading(panel, "Characters", 12)
+	charNote = W.Text(panel, 11, "dim")
+	charNote:SetText("A character is written down while it is played. Log in with an alt once to make lists for it.")
 
 	panel:SetScript("OnShow", Refresh)
 
@@ -108,3 +159,5 @@ end
 ns.Listen("LOGIN", Create)
 ns.Listen("CARDS_CHANGED", Refresh)
 ns.Listen("BOUGHT_CHANGED", Refresh)
+ns.Listen("SCORER_CHANGED", Refresh)
+ns.Listen("SCORER_READY", Refresh)

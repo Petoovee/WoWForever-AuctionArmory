@@ -1,6 +1,6 @@
 -- AuctionArmory: Consumables
 -- Kinds, values, order, best per kind, rows. Pure: no game calls; the score of a set of
--- stats comes in as a function (Pawn's, in the game).
+-- stats comes in as a function (the scorer's, in the game).
 --
 -- A scan row (ConsumableScan):
 --   { id, itemID, name, quality, icon, link, subClassID, reqLevel, minPrice, quantity,
@@ -38,7 +38,7 @@ end
 
 -- What one row is worth to the character.
 --   ctx.data      the generated data
---   ctx.value     function(stats) -> score in Pawn points, or nil
+--   ctx.value     function(stats) -> score in the scorer's points, or nil
 --   ctx.hasMana   does the character have mana
 -- Returns { class = "score" | "restore" | "unknown" | "useless", score, health, mana, kind }
 function K.Judge(row, ctx)

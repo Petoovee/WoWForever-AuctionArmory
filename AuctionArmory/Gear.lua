@@ -26,7 +26,7 @@ function G.Facts(link)
 	return {
 		link = link, itemID = itemID, name = name, quality = quality or 1, icon = icon,
 		equipLoc = equipLoc, classID = classID, subClassID = subClassID,
-		itemLevel = itemLevel or 0, reqLevel = reqLevel or 0, sell = sell or 0,
+		itemLevel = itemLevel or 0, reqLevel = math.max(reqLevel or 1, 1), sell = sell or 0,   -- no requirement is level 1
 		maxStack = maxStack or 1, unique = ns.Usable.IsUnique(link),
 	}
 end
@@ -35,7 +35,7 @@ end
 function G.Item(link, scale)
 	local facts = G.Facts(link)
 	if not facts then return nil end
-	local score = ns.Pawn.ItemValue(link, scale)
+	local score = ns.Scorer.ItemValue(link, scale)
 	if score == nil then return nil end
 	facts.score = score
 	return facts
@@ -76,7 +76,7 @@ function G.Snapshot(card, scale)
 			end
 		end
 	end
-	local weapons = ns.Pawn.WeaponOptions(scale)
+	local weapons = ns.Scorer.WeaponOptions(scale)
 	local snap = {
 		slots = slots,
 		dualWield = card.dualWield and true or false,
@@ -110,6 +110,6 @@ end
 
 ns.Listen("CARD_CHANGED", function(key) Invalidate(key) end)
 ns.Listen("SCALES_CHANGED", function() Invalidate() end)
-ns.Listen("PAWN_READY", function() Invalidate() end)
+ns.Listen("SCORER_READY", function() Invalidate() end)
 ns.Listen("BOUGHT_CHANGED", function() Invalidate() end)
 ns.Listen("CARDS_CHANGED", function() Invalidate() end)

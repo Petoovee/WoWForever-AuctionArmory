@@ -12,7 +12,7 @@ ns.TITLE = "AuctionArmory"
 ---------------------------------------------------------------------------------------------
 
 local ACCOUNT_DEFAULTS = {
-	version = 1,
+	version = 2,
 	cards = {},         -- character cards by full name (Roster)
 	bought = {},        -- gear bought here and not yet worn (Bought)
 	target = nil,       -- whom the lists are for; nil is the character being played
@@ -21,6 +21,7 @@ local ACCOUNT_DEFAULTS = {
 		afford = false,
 		topOn = false, topN = 3,
 		hideWorse = false,
+		levelsOn = true, levels = 5,   -- gear at most N levels below the character's own
 		collapsed = {},
 	},
 	budget = {          -- the strip under the Upgrades list
@@ -249,6 +250,14 @@ ns.On("ADDON_LOADED", function(_, name)
 	AuctionArmoryDB = Fill(type(AuctionArmoryDB) == "table" and AuctionArmoryDB or {}, ACCOUNT_DEFAULTS)
 	AuctionArmoryCharDB = Fill(type(AuctionArmoryCharDB) == "table" and AuctionArmoryCharDB or {}, CHAR_DEFAULTS)
 	ns.db = AuctionArmoryDB
+	-- Version 2: "gear at most N levels below" moved from each card to the account.
+	if (ns.db.version or 1) < 2 then
+		for _, card in pairs(ns.db.cards) do
+			local f = type(card) == "table" and card.filters
+			if type(f) == "table" then f.levelsOn, f.levels = nil, nil end
+		end
+		ns.db.version = 2
+	end
 	ns.char = AuctionArmoryCharDB
 	ns.Send("DB_READY")
 end)

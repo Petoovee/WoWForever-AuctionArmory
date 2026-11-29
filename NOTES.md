@@ -2,9 +2,26 @@
 
 How to keep the addon working. What it does and why is in `DESIGN.md`.
 
+## Layout
+
+The repository (`~/src/AuctionArmory`) holds one folder per addon, each linked into the
+game's AddOns folder:
+
+```sh
+ADDONS="/games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns"
+ln -s ~/src/AuctionArmory/AuctionArmory      "$ADDONS/AuctionArmory"
+ln -s ~/src/AuctionArmory/AuctionArmory_Pawn "$ADDONS/AuctionArmory_Pawn"
+```
+
+- `AuctionArmory/`: the addon
+- `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below)
+- `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
+
+A release is a zip of the two addon folders side by side.
+
 ## Checks to run after any change
 
-From the addon folder:
+From the repository's top folder:
 
 ```sh
 lua5.1 tools/test.lua     # offline tests: Compare, Results, Plan (against brute force), Consumables
@@ -14,15 +31,33 @@ lua5.1 tools/smoke.lua    # loads every TOC file against a stand-in game and dri
 `tools/smoke.lua` only catches load errors, typos and broken wiring. It proves nothing about the
 real client, so a change to anything that talks to the game still needs a look in-game.
 
+## Scorers
+
+A scorer is an addon AuctionArmory loads on demand to score with. Its TOC needs:
+
+```
+## Dependencies: AuctionArmory, <what it scores with>
+## LoadOnDemand: 1
+## Group: AuctionArmory
+## X-AuctionArmory-Scorer: <its name in the interface>
+```
+
+When it loads it calls `AuctionArmory.RegisterScorer(scorer)`, then
+`AuctionArmory.ScorerReady()` once it can score and `AuctionArmory.ScoresChanged()` when its
+weights change. What the scorer table holds is listed at the top of `AuctionArmory/Scorer.lua`;
+`AuctionArmory_Pawn/Pawn.lua` is a complete example. The scorer to load is picked on the
+settings page (saved as `AuctionArmoryDB.scorer`); a switch takes a reload.
+
 ## After a Pawn update
 
-1. Check that every function in the `NAMES` list at the top of `Pawn.lua` still exists in
-   Pawn (`grep -n "^function PawnIsReady" ../Pawn/*.lua` and so on). A renamed function reads
-   as "Pawn not ready": the status line says "Waiting for Pawn…" and nothing is scored.
+1. Check that every function in the `NAMES` list at the top of `AuctionArmory_Pawn/Pawn.lua`
+   still exists in Pawn (`grep -n "^function PawnIsReady" "$ADDONS"/Pawn/*.lua` and so on).
+   A renamed function reads as "Pawn not ready": the status line says "Waiting for Pawn…"
+   and nothing is scored.
 2. Tooltip muting flips `PawnCommon.ShowUpgradesOnTooltips` and
    `PawnCommon.ShowValuesForUpgradesOnly`. If Pawn renames either, alt rows show Pawn's lines
    for the wrong character again.
-3. The change watcher (`Snapshot` in `Pawn.lua`) reads `Scale.Values`,
+3. The change watcher (`Snapshot` in `AuctionArmory_Pawn/Pawn.lua`) reads `Scale.Values`,
    `Scale.PerCharacterOptions`, `DoNotShow1HUpgrades` and `DoNotShow2HUpgrades`.
 4. Run both checks above.
 
@@ -35,7 +70,8 @@ python3 tools/make-consumable-data.py               # the latest Forever build o
 python3 tools/make-consumable-data.py --build 1.60.1.71139
 ```
 
-It downloads seven tables from wago.tools (product `wowf`) and rewrites `ConsumableData.lua`.
+It downloads seven tables from wago.tools (product `wowf`) and rewrites
+`AuctionArmory/ConsumableData.lua`.
 The aura and effect numbers it understands are listed at the top of the script. A consumable
 whose effect it doesn't understand is left out of the data and is listed without a score.
 Build 1.60.1.71139 gives 833 of 2484 consumables.
@@ -47,10 +83,10 @@ Wizard Oil +36 spell damage and 1% spell crit.
 ## Regenerating the textures
 
 ```sh
-python3 tools/make-textures.py     # needs Pillow; writes Textures/*.tga
+python3 tools/make-textures.py     # needs Pillow; writes AuctionArmory/Textures/*.tga
 ```
 
-The nine-slice corner sizes in the script must match `STYLES` in `Widgets.lua`.
+The nine-slice corner sizes in the script must match `STYLES` in `AuctionArmory/Widgets.lua`.
 
 ## Reading scan statistics
 
@@ -64,6 +100,10 @@ Each scan's timings and counts are saved per character in
 | `browsed`, `rows`, `candidates` | rows the browse read; rows scored; rows that can beat the worn gear |
 | `early` | true when the level-sorted browse stopped above the character's level |
 | `inversions`, `orderBroken` | rows that came out of level order; true if a wearable row came after a run above the level (then no early stop) |
+| `breaks`, `firstBreak` | how many times that happened; the first one: row number, item ID, its level and item level, the run length before it and the last level of that run |
+| `ilvlInversions` | rows out of item-level order (compare with `inversions` to see which level the sort follows) |
+| `unknownLevel` | rows whose required level the client didn't report |
+| `floor` | the lowest required level the browse asked for ("gear at most N levels below"); missing when off |
 | `unasked` | rows of a kind the browse didn't ask for (the server ignored the filter) |
 | `lookups`, `skipped` | prices looked up; candidates the list didn't show |
 | `pending` | rows the client still hadn't loaded when scoring ended |
@@ -73,6 +113,9 @@ Each scan's timings and counts are saved per character in
 
 The code checks these, and falls back where it can, but nobody has watched them work yet:
 
+- Finding the scorer: `C_AddOns.GetAddOnMetadata(name, "X-AuctionArmory-Scorer")` for an
+  addon that isn't loaded yet, and the game following the links into `~/src` (Wine follows
+  Linux links). If either fails, the status line says no scorer is installed.
 - `C_AuctionHouse.GetItemKeySampleLink` and `ITEM_KEY_ITEM_INFO_RECEIVED`. Without a sample
   link, a row with no variant uses the plain item link after 4 seconds; a row with a variant
   waits.
@@ -86,10 +129,15 @@ The code checks these, and falls back where it can, but nobody has watched them 
   bank's `BankFrameItem` buttons.
 - The mail recipient format, `First` + `CHARACTERNAME_SURNAME_SEPARATOR` + `Surname`.
 - The talent-tree reading through `C_Traits` groups.
+- Buying. `PlaceBid`, `StartCommoditiesPurchase` and `ConfirmCommoditiesPurchase` are only
+  allowed during the player's click. `PlaceBid`, called from the click through two `pcall`s,
+  was blocked (`ADDON_ACTION_BLOCKED ... UNKNOWN()`). All three are now called directly in the
+  Buy button's click, as other addons on this client do. Whether that fixed it still needs a
+  purchase in the game.
 
-## Files outside the TOC
+## Files outside the addons
 
 - `tools/test.lua`, `tools/test-consumables.lua`: offline tests
-- `tools/smoke.lua`: the stand-in game
+- `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does)
 - `tools/make-consumable-data.py`, `tools/make-textures.py`: generators
 - `.luarc.json`: tells the editor's Lua server this is Lua 5.1 with WoW globals

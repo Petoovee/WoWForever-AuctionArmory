@@ -1,16 +1,16 @@
 -- AuctionArmory offline tests: the files with no game calls (Compare, Results, Plan,
--- Consumables). Run from the addon folder:  lua5.1 tools/test.lua
+-- Consumables). Run from the repository's top folder:  lua5.1 tools/test.lua
 -- Plan is checked against brute force.
 
 local ns = {}
 local function Load(file)
-	local chunk = assert(loadfile(file))
+	local chunk = assert(loadfile("AuctionArmory/" .. file))
 	chunk("AuctionArmory", ns)
 end
 Load("Compare.lua")
 Load("Results.lua")
 Load("Plan.lua")
-if io.open("Consumables.lua") then Load("Consumables.lua") end
+if io.open("AuctionArmory/Consumables.lua") then Load("Consumables.lua") end
 
 local C, R, P, K = ns.Compare, ns.Results, ns.Plan, ns.Consumables
 

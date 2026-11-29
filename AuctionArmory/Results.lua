@@ -221,7 +221,6 @@ function R.Build(offers, snap, opts)
 			end
 			local bestGain = best and best.gain or 0
 			for _, r in ipairs(kept) do
-				r.meter = bestGain > 0 and r.gain / bestGain or 0
 				if not shown[r.offer] then
 					shown[r.offer] = true
 					visible[#visible + 1] = r.offer

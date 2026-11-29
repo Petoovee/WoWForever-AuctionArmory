@@ -72,11 +72,11 @@ local function MakeRow(row)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		local card = current.card
 		local function Set() GameTooltip:SetHyperlink(line.row.link) end
-		if card and not ns.Roster.IsMe(card) then ns.Pawn.Muted(Set) else Set() end
+		if card and not ns.Roster.IsMe(card) then ns.Scorer.Muted(Set) else Set() end
 		local j = line.row.judged
 		GameTooltip:AddLine(" ")
 		if j.class == "score" then
-			GameTooltip:AddLine(("Worth %s points on %s"):format(ns.Num(j.score), ns.Pawn.ScaleLabel(current.scale)), 0.35, 0.85, 0.4)
+			GameTooltip:AddLine(("Worth %s points on %s"):format(ns.Num(j.score), ns.Scorer.ScaleLabel(current.scale)), 0.35, 0.85, 0.4)
 		elseif j.class == "unknown" then
 			GameTooltip:AddLine("AuctionArmory's data doesn't know this one.", 0.6, 0.6, 0.6)
 		elseif j.class == "useless" then
@@ -160,8 +160,8 @@ local function Status()
 	if not text then
 		color = "dim"
 		local who = ns.ConsumableScan.Who()
-		if not ns.Pawn.Ready() then
-			text = "Waiting for Pawn to finish loading…"
+		if not ns.Scorer.Ready() then
+			text = ns.Scorer.Problem()
 		elseif not ns.ConsumableScan.Rows() then
 			text = "Press Scan to search the auction house."
 		elseif who ~= current.card then
@@ -187,7 +187,7 @@ end
 local function Rebuild()
 	if not frame or not frame:IsShown() then return end
 	local card = ns.Roster.Target()
-	local scale = card and ns.Pawn.Ready() and ns.Pawn.ScaleFor(card, ns.Roster.IsMe(card)) or nil
+	local scale = card and ns.Scorer.Ready() and ns.Scorer.ScaleFor(card, ns.Roster.IsMe(card)) or nil
 	current.card, current.scale = card, scale
 	scaleField:SetLabel(ns.UpgradesTab.ScaleLabel(card, scale))
 	activeText:SetText(ns.Filters.ConsumablesActive())
@@ -206,7 +206,7 @@ local function Rebuild()
 			if not scale then return nil end
 			local v = scores[stats]
 			if v == nil then
-				v = ns.Pawn.StatsValue(stats, scale, card.mana) or false
+				v = ns.Scorer.StatsValue(stats, scale, card.mana) or false
 				scores[stats] = v
 			end
 			return v or nil
@@ -300,7 +300,7 @@ ns.On("AUCTION_HOUSE_SHOW", function()
 end)
 
 for _, message in ipairs({ "CONSUMABLES_CHANGED", "FILTERS_CHANGED", "TARGET_CHANGED", "SCALES_CHANGED",
-	"PAWN_READY", "CARDS_CHANGED", "PURCHASED" }) do
+	"SCORER_READY", "SCORER_CHANGED", "CARDS_CHANGED", "PURCHASED" }) do
 	ns.Listen(message, function() CT.Rebuild() end)
 end
 ns.On("PLAYER_MONEY", function() CT.Rebuild() end)

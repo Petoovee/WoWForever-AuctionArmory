@@ -1,10 +1,10 @@
 -- AuctionArmory: Filters
 -- The Filters dropdown and its menu, for both tabs. The menu stays open while you tick.
 -- The names of the active filters are listed beside the field.
---   Upgrades, the buyer's (account): afford, Top N, hide worse deals.
+--   Upgrades, the account's: afford, Top N, hide worse deals, gear at most N levels below.
 --   Upgrades, the character's (on its card, so they follow the character whoever shops
---   for it): buyout up to, best armor type, upgrade at least N %, gear at most N levels
---   below, how the hands are filled, which weapon kinds (per scale).
+--   for it): buyout up to, best armor type, upgrade at least N %,
+--   how the hands are filled, which weapon kinds (per scale).
 --   Consumables (account): afford, best for me, everything I can use.
 -- Number fields: typing a number ticks the box; unticking keeps the number, dimmed.
 
@@ -44,6 +44,11 @@ function F.BuildUpgrades(menu, ctx)
 	if dimPrice then menu.entries[menu.used].tick:SetDim(true) end
 	menu:Tick("Hide worse deals", u.hideWorse, function(on) u.hideWorse = on; Changed() end,
 		{ dim = dimPrice, tip = "A row stays only if its net cost per point is lower than that of everything stronger." })
+	menu:NumberTick("Gear at most", u.levelsOn, u.levels, function(on, n)
+		u.levelsOn = on
+		if n then u.levels = n end
+		Changed()
+	end, "levels below the character")
 
 	if not card then return end
 	local f = card.filters
@@ -62,11 +67,6 @@ function F.BuildUpgrades(menu, ctx)
 		if n then f.minGain = n end
 		Changed()
 	end, "%")
-	menu:NumberTick("Gear at most", f.levelsOn, f.levels, function(on, n)
-		f.levelsOn = on
-		if n then f.levels = n end
-		Changed()
-	end, "levels below its own")
 
 	menu:Gap()
 	menu:Heading("Hands")
@@ -82,7 +82,7 @@ function F.BuildUpgrades(menu, ctx)
 	local kinds = ns.Roster.WeaponKinds(card)
 	if #kinds > 0 then
 		menu:Gap()
-		menu:Heading("Weapons on " .. ns.Pawn.ScaleLabel(ctx.scale))
+		menu:Heading("Weapons on " .. ns.Scorer.ScaleLabel(ctx.scale))
 		for _, k in ipairs(kinds) do
 			local label = WeaponWord(k.sub)
 			if not k.learned then label = label .. " |cff8c8780(not trained yet)|r" end
@@ -102,12 +102,12 @@ function F.UpgradesActive(card, setShown)
 		if u.topOn and u.topN then out[#out + 1] = "Top " .. u.topN end
 		if u.hideWorse then out[#out + 1] = "Hide worse" end
 	end
+	if u.levelsOn and u.levels then out[#out + 1] = "≤" .. u.levels .. " levels below" end
 	if card then
 		local f = card.filters
 		if f.buyoutOn and f.buyout and not setShown then out[#out + 1] = "Up to " .. W.Money(f.buyout, 1, 10) end
 		if f.bestArmor then out[#out + 1] = "Best armor" end
 		if f.minGainOn and f.minGain then out[#out + 1] = "≥" .. f.minGain .. "%" end
-		if f.levelsOn and f.levels then out[#out + 1] = "≤" .. f.levels .. " levels below" end
 		if f.hands == "TWO" then out[#out + 1] = "Two-handers" elseif f.hands == "ONE" then out[#out + 1] = "One-handers" end
 	end
 	return table.concat(out, ", ")
@@ -124,7 +124,7 @@ function F.UpgradesOptions(card, scale, setShown)
 		hideWorse = not setShown and u.hideWorse or false,
 		buyoutMax = not setShown and f.buyoutOn and f.buyout or nil,
 		minGain = f.minGainOn and f.minGain or nil,
-		minLevel = f.levelsOn and f.levels and math.max(1, (card.level or 1) - f.levels) or nil,
+		minLevel = ns.Roster.Floor(card),
 		heaviestArmor = f.bestArmor and ns.Roster.HeaviestArmor(card) or nil,
 		kindOffered = function(sub) return ns.Roster.KindOffered(card, scale, sub) end,
 	}

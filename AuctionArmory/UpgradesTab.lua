@@ -2,7 +2,7 @@
 -- The Upgrades tab inside the auction house: one block per slot group with an amber heading
 -- that folds away, the row tooltip, the status line, the scale field, and the Scan and
 -- settings buttons. The best-set strip below the list is BudgetStrip's.
---   Columns: Item | Pick | Gain + meter | Buyout | Net cost | Per point | Buy
+--   Columns: Item | Pick | Gain | Buyout | Net cost | Per point | Buy
 
 local _, ns = ...
 local T = {}
@@ -13,9 +13,9 @@ local LibAHTab = LibStub("LibAHTab-1-0")
 
 local ROW_HEIGHT = 20
 local COLUMNS = {
-	{ key = "item", title = "Item", width = 262 },
+	{ key = "item", title = "Item", width = 314 },
 	{ key = "pick", title = "Pick", width = 92 },
-	{ key = "gain", title = "Gain", width = 104 },
+	{ key = "gain", title = "Gain", width = 52, right = true },
 	{ key = "buyout", title = "Buyout", width = 84, right = true },
 	{ key = "net", title = "Net cost", width = 84, right = true },
 	{ key = "per", title = "Per point", width = 76, right = true },
@@ -55,7 +55,7 @@ local shownOnce = false
 ---------------------------------------------------------------------------------------------
 
 local function Muted(card, fn)
-	if card and not ns.Roster.IsMe(card) then ns.Pawn.Muted(fn) else fn() end
+	if card and not ns.Roster.IsMe(card) then ns.Scorer.Muted(fn) else fn() end
 end
 
 local function RowTooltip(rowFrame)
@@ -125,10 +125,8 @@ local function MakeRow(row)
 		elseif col.key == "gain" then
 			local fs = W.Text(row, 12, "green", "RIGHT")
 			fs:SetPoint("LEFT", x, 0)
-			fs:SetWidth(42)
+			fs:SetWidth(col.width - 8)
 			row.cells.gain = fs
-			row.meter = W.Meter(row, col.width - 52, 6)
-			row.meter:SetPoint("LEFT", x + 48, 0)
 		elseif col.key == "buy" then
 			row.buy = W.Button(row, "Buy", col.width - 6, 18, function(self)
 				local r = self:GetParent().line and self:GetParent().line.row
@@ -170,7 +168,6 @@ local function FillRow(row, line)
 		cells.item:SetText(T.GroupName(line.group.id):upper() .. "  |cff8c8780" .. #line.group.rows .. "|r")
 		W.SetColor(cells.item, "amber")
 		for _, k in ipairs({ "pick", "gain", "buyout", "net", "per" }) do cells[k]:SetText("") end
-		row.meter:Hide()
 		row.buy:Hide()
 		return
 	end
@@ -191,8 +188,6 @@ local function FillRow(row, line)
 	cells.pick:SetText(pick and pick[1] or "")
 	if pick then W.SetColor(cells.pick, pick[2]) end
 	cells.gain:SetText(ns.GainText(r.gain, r.pct))
-	row.meter:Show()
-	row.meter:SetValue(r.meter or 0)
 	local priceColor = o.priceKnown and "text" or "dim"
 	W.SetColor(cells.buyout, (o.buyout or 0) > GetMoney() and "red" or priceColor)
 	W.FitMoney(cells.buyout, o.buyout or 0, COLUMNS[4].width - 8)
@@ -233,10 +228,10 @@ local function Status()
 	if not statusText then return end
 	local text, color = nil, "dim"
 	local card = current.card
-	if not ns.Pawn.Ready() then
-		text = "Waiting for Pawn to finish loading…"
+	if not ns.Scorer.Ready() then
+		text = ns.Scorer.Problem()
 	elseif not current.scale then
-		text = "Pawn has no scale for " .. (card and card.key or "this character") .. "."
+		text = ns.Scorer.Label() .. " has no scale for " .. (card and card.key or "this character") .. "."
 	else
 		text = ns.Scan.Status() or ns.Prices.Status()
 		if text then color = "amber" end
@@ -281,7 +276,7 @@ local function Rebuild()
 	if not frame or not frame:IsShown() then return end
 	local card = ns.Roster.Target()
 	local isMe = ns.Roster.IsMe(card)
-	local scale = card and ns.Pawn.Ready() and ns.Pawn.ScaleFor(card, isMe) or nil
+	local scale = card and ns.Scorer.Ready() and ns.Scorer.ScaleFor(card, isMe) or nil
 	current.card, current.scale = card, scale
 	T.UpdateScaleField()
 	filterField:SetLabel("Filters")
@@ -330,7 +325,7 @@ T.Rebuild = ns.Debounce(0.1, Rebuild)
 -- The scale field's text for a card and scale.
 function T.ScaleLabel(card, scale)
 	if not card then return "" end
-	local label = scale and ns.Pawn.ScaleLabel(scale) or "No scale"
+	local label = scale and ns.Scorer.ScaleLabel(scale) or "No scale"
 	if not ns.Roster.IsMe(card) then label = (card.name or card.key) .. ": " .. label end
 	return label
 end
@@ -349,14 +344,14 @@ function T.FillScaleMenu(menu)
 	local target = ns.Roster.Target()
 	for _, card in ipairs(ns.Roster.All()) do
 		local isMe = ns.Roster.IsMe(card)
-		local scales = ns.Pawn.ScalesFor(card, isMe)
+		local scales = ns.Scorer.ScalesFor(card, isMe)
 		menu:Heading(card.key .. (isMe and " (you)" or ""))
 		if #scales == 0 then
-			menu:Tick("|cff8c8780No Pawn scale|r", false, function() end, { dim = true })
+			menu:Tick("|cff8c8780No scale|r", false, function() end, { dim = true })
 		end
-		local chosen = ns.Pawn.ScaleFor(card, isMe)
+		local chosen = ns.Scorer.ScaleFor(card, isMe)
 		for _, scale in ipairs(scales) do
-			menu:Choice(ns.Pawn.ScaleLabel(scale), card == target and scale == chosen, function()
+			menu:Choice(ns.Scorer.ScaleLabel(scale), card == target and scale == chosen, function()
 				card.scale = scale
 				ns.Roster.SetTarget(card.key)
 				W.CloseMenu()
@@ -466,7 +461,7 @@ ns.On("AUCTION_HOUSE_SHOW", function()
 end)
 
 for _, message in ipairs({ "OFFERS_CHANGED", "FILTERS_CHANGED", "GEAR_CHANGED", "TARGET_CHANGED",
-	"SCALES_CHANGED", "PAWN_READY", "CARDS_CHANGED", "BUDGET_CHANGED", "PURCHASED" }) do
+	"SCALES_CHANGED", "SCORER_READY", "SCORER_CHANGED", "CARDS_CHANGED", "BUDGET_CHANGED", "PURCHASED" }) do
 	ns.Listen(message, function() T.Rebuild() end)
 end
 ns.Listen("SCAN_CHANGED", function()

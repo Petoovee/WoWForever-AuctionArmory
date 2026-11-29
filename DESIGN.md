@@ -1,13 +1,14 @@
 # AuctionArmory: design
 
 AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. It scores gear
-with the player's Pawn scales and shows the best buys slot by slot. It can put together the
+through a scorer addon (AuctionArmory_Pawn, which uses the player's Pawn scales) and shows the
+best buys slot by slot. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
 
 **Status:** built (version 1.0.0). The offline tests and the smoke test pass; it has not been
 tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
-Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed.
+Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn).
 
 Sections 1–12 say what the addon does. Sections 13–15 map it onto files and say which
 pieces are shared and which stay inside one file. Section 16 is what is still open.
@@ -20,14 +21,14 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - an **Upgrades** tab at the auction house: a scan, a list per slot, filters, buying
 - the best set for a budget, with a net-cost limit
 - a **Consumables** tab at the auction house
-- scoring by Pawn only
+- scoring through one scorer addon at a time; AuctionArmory_Pawn (Pawn) is the one there is
 - lists for the account's other characters
 - a mail helper for gear bought for another character
 - upgrade arrows in the bags, the game's and EllesmereUI Bags'
 - a settings page
 
 **Out:**
-- weights of its own, and scoring by any addon other than Pawn
+- weights of its own
 - bidding: everything is bought at buyout
 - a minimap button
 - a slash command
@@ -40,10 +41,44 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 
 ---
 
-## 2. Scoring: Pawn only
+## 2. Scoring: a scorer addon
 
-Pawn is a hard dependency (`## Dependencies: Pawn`). AuctionArmory never holds weights of its
-own. It asks Pawn every time, so the numbers always match what Pawn shows in its own tooltips.
+AuctionArmory never holds weights of its own. Every score comes from a **scorer**: a separate
+addon in its own folder, loaded on demand. AuctionArmory_Pawn is the one there is; another
+can replace it without both being loaded at once.
+
+**Layout,** as EllesmereUI ships its modules: one repository with a folder per addon at its
+top (`AuctionArmory/`, `AuctionArmory_Pawn/`), each linked into `Interface/AddOns`. A
+scorer's TOC has `## Dependencies: AuctionArmory` plus whatever it scores with,
+`## LoadOnDemand: 1`, `## Group: AuctionArmory` (listed under AuctionArmory in the game's
+AddOns list), and `## X-AuctionArmory-Scorer: <name>`, which is how AuctionArmory finds it.
+
+**Choosing and loading** (`Scorer.lua`):
+- At login AuctionArmory lists the installed scorers by that TOC field and loads the one
+  chosen on the settings page, or the only one there is. The scorer hands itself over with
+  `AuctionArmory.RegisterScorer`, from the one public table AuctionArmory sets up for scorers.
+- Switching scorer takes a reload: a loaded addon can't be unloaded.
+- With none installed, or when it can't load (Pawn missing or switched off, say), nothing is
+  scored and the status lines say why, with the game's own reason.
+
+**What a scorer gives** (the full contract is at the top of `Scorer.lua`): its name; whether
+it is ready; the scales a character can be scored on, their names, and a default scale; an
+item's points (nil while loading, 0 for no record); optionally the points of a set of stats
+(consumables), weapon options per scale, the bag-arrow rule, and muting its own tooltip lines.
+It tells AuctionArmory when it is ready and when its scales change. Every call into it is
+guarded: an error is reported once and reads as no answer, never as an error in the middle
+of a scan. Without the optional parts, consumables are listed without a score, both hands
+are allowed, and there are no bag arrows.
+
+**Scale per character:**
+1. the scale chosen for that character in the tab's scale field,
+2. else the scorer's default scale,
+3. else the first of its scales.
+
+### AuctionArmory_Pawn
+
+Pawn is this scorer's dependency (`## Dependencies: AuctionArmory, Pawn`). It asks Pawn every
+time, so the numbers always match what Pawn shows in its own tooltips.
 
 **What Pawn is asked** (all confirmed present in Pawn 2.14.8):
 
@@ -63,18 +98,14 @@ own. It asks Pawn every time, so the numbers always match what Pawn shows in its
 - **Pawn's answer stands:** if Pawn keeps no record of an item (a shirt, a use-only trinket),
   the item scores 0. It is not "still loading", otherwise a worn item like that would keep the
   gear snapshot from ever being complete.
-- **Scale per character:**
-  1. the scale chosen for that character in the tab's scale field,
-  2. else Pawn's scale for the talent tree the character had the most points in,
-  3. else the first of its scales.
-
-  For the character being played, the choices are the scales Pawn shows. For another
+- **Scales:** the default scale is Pawn's scale for the talent tree the character had the most
+  points in. For the character being played, the choices are the scales Pawn shows. For another
   character, Pawn's own notes say which scales that character has switched on
   (`PerCharacterOptions`, account-wide). With no notes, the class's scales are used.
 - **Pawn's weapon options are respected:** a Pawn scale can hide one-hand or two-hand
   upgrades (a tank's scale). Those options feed the hand rules in section 3.
 - **Scale changes:** Pawn calls `PawnResetTooltips` for many reasons, including purely
-  cosmetic ones. So AuctionArmory keeps a text snapshot of what the scores depend on: scale
+  cosmetic ones. So the scorer keeps a text snapshot of what the scores depend on: scale
   names, weights, which characters have them, the weapon options. Only when that snapshot
   changes does it rescore, once per burst of changes.
 - **Tooltips belong to Pawn.** Pawn already writes the score and the upgrade % into every item
@@ -94,7 +125,7 @@ own. It asks Pawn every time, so the numbers always match what Pawn shows in its
 
 ## 3. Comparing with what's worn
 
-Pawn gives one number per item. Where the item goes and how much it gains there is
+The scorer gives one number per item. Where the item goes and how much it gains there is
 AuctionArmory's job. This logic is pure: it takes a scored item and a snapshot of the worn
 gear, and calls no game functions, so it can be tested offline.
 
@@ -145,8 +176,9 @@ Three steps:
 
   The skipped candidates stay in memory. When a filter change or a purchase makes one
   relevant, its price is looked up then.
-- **Level floor:** with "gear at most N levels below", the browse query doesn't ask for
-  gear below that level, so the scan gets shorter.
+- **Level floor:** with "gear at most N levels below" (on at 5 by default), the browse query
+  doesn't ask for gear below that level, so the scan gets shorter. Gear with no level
+  requirement counts as level 1.
 - **Level ceiling, checked as it goes:** the browse is sorted by required level, read from
   each row with `GetItemKeyRequiredLevel` (no item loading). It stops once it has read at least
   200 rows and the last 100 rows in a row are above the character's level. This only happens
@@ -187,7 +219,7 @@ APIs: `C_AuctionHouse.SendBrowseQuery`, `GetBrowseResults`, `RequestMoreBrowseRe
 
 One block per slot group, with an amber heading that folds away. Columns:
 
-| Item | Pick | Gain + meter | Buyout | Net cost | Per point | Buy |
+| Item | Pick | Gain | Buyout | Net cost | Per point | Buy |
 |---|---|---|---|---|---|---|
 
 - **Net cost is the price every value judgement uses:** the buyout minus what a vendor pays
@@ -203,7 +235,7 @@ One block per slot group, with an amber heading that folds away. Columns:
   - **Best value:** the lowest net cost per point. It only counts items that give at least
     25% of the slot's best gain, so a +0.1 upgrade for 2 copper never wins.
   - **Best of both:** when one item is both.
-- **Gain + meter:** "+49%", with a bar that compares the gain with the best in the slot.
+- **Gain:** "+49%", the gain over what is worn.
 - **Per point:** net cost divided by gain, rounded to the copper. An item that costs anything
   never shows 0 (a fraction of a copper reads as 1c).
 - **Fitting prices:** a price never spills into the next column. If it's too wide, it drops
@@ -227,13 +259,14 @@ way it does.
 - Top N per slot (N can be typed). Always keeps the best upgrade and the best value.
 - Hide worse deals: a row stays only if its net cost per point is lower than that of
   everything stronger
+- Gear at most N levels below the character's own (on, 5, by default): the same N for
+  every character
 
 **Upgrades, the character's** (saved on that character's card, so they follow the character
 whoever is shopping for it):
 - Buyout up to (a sum)
 - Best armor type for the class: the heaviest armor it has learned
 - Upgrade at least N %
-- Gear at most N levels below its own
 - Weapons:
   - how the hands are filled (TWO / ONE / ANY)
   - which weapon kinds to offer, saved per scale
@@ -259,7 +292,7 @@ tooltip has a "Use:" line. There is no verify step: consumables are sold by the 
 one pile, so the browse row's lowest price is the price of one piece.
 
 **What one is worth:** generated data (`ConsumableData.lua`) says, per item, what its effect
-adds (stats, scored with Pawn as in section 2) and what it restores (health, mana). Mana is no
+adds (stats, scored by the scorer as in section 2) and what it restores (health, mana). Mana is no
 use to a character without mana. One the data says nothing about is listed without a score.
 
 **Kinds:** two consumables are of one kind when their effect text is the same but for the
@@ -345,7 +378,7 @@ of a kind than can be worn at once.
   while it's being played. The game only reports on the logged-in character, so an alt has to
   be logged in once before lists can be made for it.
   - **On the card:** level, class, race, whether it has mana, dual wield, its gear links
-    (slots 1–18), the weapon and armor kinds it has learned, the chosen Pawn scale, and its
+    (slots 1–18), the weapon and armor kinds it has learned, the chosen scale, and its
     filters from section 6.
 - **Lists for an alt:** the scale field also lists other characters, and picking one makes
   the lists for that character. Characters are named by full name ("First Surname"). Forever
@@ -366,9 +399,10 @@ of a kind than can be worn at once.
 
 ## 11. Bag arrows
 
-- **The rule is Pawn's:** `PawnShouldItemLinkHaveUpgradeArrow`, the same judgement as the
-  upgrade % in Pawn's tooltip, so an arrow always agrees with what hovering the item says.
-  Pawn's own arrow doesn't reach this game's bags; ours does.
+- **The rule is the scorer's** (its `IsUpgrade`; no arrows with a scorer that has none). For
+  Pawn it is `PawnShouldItemLinkHaveUpgradeArrow`, the same judgement as the upgrade % in
+  Pawn's tooltip, so an arrow always agrees with what hovering the item says. Pawn's own arrow
+  doesn't reach this game's bags; ours does.
   - **Green:** an upgrade, and nothing in its tooltip is red: it can be put on now.
   - **Grey:** an upgrade whose only red line is the level: one to keep for later.
   - Anything else red (class, skill, reputation, armor not learned): no arrow.
@@ -380,7 +414,7 @@ of a kind than can be worn at once.
   the arrow goes on `button._textOverlay`). We never ask it to redraw, because its redraw
   re-sorts the bags. Instead we keep what each slot was last drawn with and repaint our own
   arrows when the answers change.
-- **When answers change:** gear, level, skills or Pawn scales, once per burst. Items the
+- **When answers change:** gear, level, skills or the scorer's scales, once per burst. Items the
   client hasn't loaded yet are retried a few times.
 - **Off switch** on the settings page.
 
@@ -418,7 +452,7 @@ to keep everything inline.
 |---|---|---|---|
 | `Libs/LibStub`, `Libs/LibAHTab` | third-party, unmodified | | |
 | `Core.lua` | namespace, saved-data defaults, isolated event dispatch, messages between files, debounce, item-load waiting, number text | yes | 200 |
-| `Pawn.lua` | everything that touches Pawn: guarded wrapper, scales per character, item value, stat-set value and its name table, weapon options, change watcher, tooltip muting | yes | 350 |
+| `Scorer.lua` | finding and loading the scorer, the public table scorers register with, guarded calls into the scorer, the status text when there is none | yes | 200 |
 | `Roster.lua` | character cards: writing the played one, reading any, forgetting, whom the lists are for | yes | 300 |
 | `Bought.lua` | the bought-not-worn record: add, mark sent, clear | yes | 120 |
 | `Usable.lua` | reading an item's tooltip lines: now / later (level only) / untrained / no, for the played character or a card | yes | 150 |
@@ -436,7 +470,7 @@ to keep everything inline.
 | `Bags.lua` | arrow rule and the game's bag and bank buttons | yes | 200 |
 | `BagsEllesmere.lua` | the EllesmereUI Bags hook only | yes | 120 |
 | `Mail.lua` | the mailbox strip, filling a letter, noticing what was sent | yes | 300 |
-| `Widgets.lua` | the look and the parts: nine-slice frames, text, buttons, tick boxes, money fields, meter bar, list rows, money text with fitting | yes | 450 |
+| `Widgets.lua` | the look and the parts: nine-slice frames, text, buttons, tick boxes, money fields, list rows, money text with fitting | yes | 450 |
 | `Filters.lua` | the Filters dropdown and its menu, for both tabs | yes | 450 |
 | `UpgradesTab.lua` | the Upgrades tab: list, row tooltip, status line, scale field, scan and settings buttons | yes | 600 |
 | `BudgetStrip.lua` | the strip under the Upgrades list | yes | 250 |
@@ -444,7 +478,13 @@ to keep everything inline.
 | `BuyBox.lua` | the confirmation box, gear and consumables | yes | 200 |
 | `Settings.lua` | the settings page and its entry in the game's AddOns settings | yes | 200 |
 
-Outside the TOC, in the same folder:
+The scorer, `AuctionArmory_Pawn/`:
+
+| File | Owns | Game calls? | ~Lines |
+|---|---|---|---|
+| `Pawn.lua` | everything that touches Pawn: guarded wrapper, scales per character and the default scale, item value, stat-set value and its name table, weapon options, the bag-arrow rule, change watcher, tooltip muting | yes | 340 |
+
+Outside the addons, at the repository's top:
 - `tools/test.lua`: offline tests of the files with no game calls (Compare, Results, Plan,
   Consumables), run with `lua5.1`. Plan is checked against brute force.
 - `tools/make-consumable-data.py`, `tools/make-textures.py`
@@ -460,10 +500,10 @@ two files need it. Everything else stays inline in the one file that uses it (se
 | Shared piece | Lives in | Used by |
 |---|---|---|
 | Event dispatch, messages | Core | nearly every file |
-| Debounce (run once after a burst) | Core | Roster, Gear, Bags, Pawn change watcher, BudgetStrip typing |
+| Debounce (run once after a burst) | Core | Roster, Gear, Bags, BudgetStrip typing |
 | Waiting for the client to load an item | Core | Scan, ConsumableScan, Gear, Bags |
 | Number text (two significant digits) | Core | UpgradesTab, ConsumablesTab, BudgetStrip |
-| Pawn wrapper | Pawn | Gear, Scan, Consumables, Bags, Roster, UpgradesTab, Settings |
+| Scorer calls | Scorer | Gear, Scan, Consumables, Bags, Filters, UpgradesTab, ConsumablesTab, Settings |
 | Character cards | Roster | Gear, Usable, Filters, Mail, Bought, UpgradesTab, Settings |
 | Bought record | Bought | Gear, Buy, Mail |
 | Tooltip-line reading | Usable | Scan, Prices, ConsumableScan, Bags |
@@ -489,13 +529,14 @@ second user:
 - the four commodity steps (Buy)
 - matching sent letters to bought entries (Mail)
 - the EllesmereUI hook and its repaint bookkeeping (BagsEllesmere)
-- muting Pawn's tooltip lines (Pawn, called only by UpgradesTab's row tooltip)
+- muting the scorer's tooltip lines (the scorer's Muted, called only by the row tooltips)
 - price fitting (Widgets' money text)
 - scan statistics (Scan)
 
-Not built at all, because nothing needs it: a strings table, a slash command, saved-data
-migrations (this is version 1), a general interface for bag addons, thinning of the best-set
-search, importing another addon's saved data.
+Not built at all, because nothing needs it: a strings table, a slash command, a general
+migration system (the one migration so far, to version 2, is a few lines in Core), a general
+interface for bag addons, thinning of the best-set search, importing another addon's saved
+data.
 
 ---
 
@@ -510,3 +551,6 @@ search, importing another addon's saved data.
    "(not trained yet)".
 4. **First scan:** a tab scans on its own the first time it is shown at each visit to the
    auction house. The Scan button starts the next one.
+5. **Scoring moved into a scorer addon** (section 2): Pawn's part is AuctionArmory_Pawn,
+   loaded on demand, so another scorer can replace it without both being loaded. The
+   repository holds one folder per addon, as EllesmereUI ships its modules.

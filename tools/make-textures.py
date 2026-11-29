@@ -10,7 +10,7 @@ Run from the addon folder:  python3 tools/make-textures.py
 import os
 from PIL import Image, ImageDraw
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Textures")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AuctionArmory", "Textures")
 SS = 4  # supersampling
 
 
@@ -93,19 +93,6 @@ def tick():
     save(img, "TickMark")
 
 
-def bar():
-    S = (64 * SS, 16 * SS)
-    img = Image.new("RGBA", S)
-    px = img.load()
-    a, b = rgba("8a6620"), rgba("f0cd72")
-    for x in range(S[0]):
-        t = x / (S[0] - 1)
-        for y in range(S[1]):
-            shade = 1.0 - 0.35 * abs((y / (S[1] - 1)) - 0.35)
-            px[x, y] = tuple(int((a[i] + (b[i] - a[i]) * t) * shade) for i in range(3)) + (255,)
-    save(img, "Bar")
-
-
 def thumb():
     S = (16 * SS, 64 * SS)
     img = Image.new("RGBA", S, (0, 0, 0, 0))
@@ -155,7 +142,6 @@ def main():
     buttons()
     field()
     tick()
-    bar()
     thumb()
     highlight()
     chevron()

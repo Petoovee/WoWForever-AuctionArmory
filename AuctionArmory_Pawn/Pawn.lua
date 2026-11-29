@@ -1,10 +1,12 @@
--- AuctionArmory: Pawn
--- Everything that touches Pawn: the guarded wrapper, scales per character, item value,
--- stat-set value and its name table, weapon options, the change watcher, tooltip muting.
+-- AuctionArmory_Pawn
+-- AuctionArmory's scorer for Pawn: loaded on demand by AuctionArmory when it is the chosen
+-- scorer, and handed over with AuctionArmory.RegisterScorer. Everything that touches Pawn
+-- lives here: the guarded wrapper, scales per character, item value, stat-set value and its
+-- name table, weapon options, the bag-arrow rule, the change watcher, tooltip muting.
+-- What a scorer gives is listed at the top of AuctionArmory's Scorer.lua.
 
-local _, ns = ...
-local P = {}
-ns.Pawn = P
+local API = AuctionArmory
+local P = { label = "Pawn" }
 
 ---------------------------------------------------------------------------------------------
 -- The guarded wrapper
@@ -53,13 +55,6 @@ function P.ScaleLabel(name)
 	return scale and (scale.LocalizedName or name) or tostring(name)
 end
 
--- The scale's color as "rrggbb", or nil.
-function P.ScaleColor(name)
-	local scales = Scales()
-	local scale = scales and scales[name]
-	return scale and type(scale.Color) == "string" and scale.Color or nil
-end
-
 ---------------------------------------------------------------------------------------------
 -- Scales per character
 ---------------------------------------------------------------------------------------------
@@ -99,18 +94,15 @@ function P.ScalesFor(card, isMe)
 	return SortedByLabel(out)
 end
 
--- The scale a character is scored on:
---   1. the scale chosen for it in the scale field,
---   2. else Pawn's scale for the talent tree it has the most points in,
---   3. else the first of its scales.
-function P.ScaleFor(card, isMe)
-	if not card then return nil end
-	if P.ScaleExists(card.scale) then return card.scale end
+-- The scale to use when none was chosen in the scale field: Pawn's scale for the talent
+-- tree the character has the most points in. (AuctionArmory falls back to the first of
+-- its scales.)
+function P.DefaultScale(card)
 	if card.classID and card.tree then
 		local ok, name = Call("PawnFindScaleForSpec", card.classID, card.tree)
 		if ok and P.ScaleExists(name) then return name end
 	end
-	return P.ScalesFor(card, isMe)[1]
+	return nil
 end
 
 -- Pawn's weapon options of a scale: can it show one-hand and two-hand upgrades?
@@ -124,7 +116,7 @@ function P.WeaponOptions(scaleName)
 end
 
 -- Does this scale weigh what casters want above what fighters want?
-function P.IsCaster(scaleName)
+local function IsCaster(scaleName)
 	local scales = Scales()
 	local values = scales and scales[scaleName] and scales[scaleName].Values
 	if type(values) ~= "table" then return false end
@@ -139,7 +131,7 @@ end
 ---------------------------------------------------------------------------------------------
 
 -- Can the item type have stats at all?
-function P.CanHaveStats(link)
+local function CanHaveStats(link)
 	local ok, yes = Call("PawnCanItemHaveStats", link)
 	return ok and yes and true or false
 end
@@ -149,8 +141,8 @@ end
 -- shirt, a use-only trinket): Pawn's answer stands, it is not "still loading".
 function P.ItemValue(link, scaleName)
 	if not link or not P.ScaleExists(scaleName) then return nil end
-	if not ns.ItemLoaded(link) then return nil end
-	if not P.CanHaveStats(link) then return 0 end
+	if not API.ItemLoaded(link) then return nil end
+	if not CanHaveStats(link) then return 0 end
 	local ok, item = Call("PawnGetItemData", link)
 	if not ok then return nil end
 	if type(item) ~= "table" then return 0 end
@@ -195,7 +187,6 @@ local STAT_NAMES = {
 	SPELL_SCHOOL6_DAMAGE = "ArcaneSpellDamage",
 	SPELL_SCHOOL1_DAMAGE = "HolySpellDamage",
 }
-P.STAT_NAMES = STAT_NAMES
 
 -- Chances, in percent (Pawn's scales on this client weigh them per percent). A chance that
 -- only works with weapons or only with spells counts on a scale of that kind; one that works
@@ -226,7 +217,7 @@ local function PawnStats(stats, scaleName, hasMana)
 		if name then
 			Add(name, amount)
 		elseif CHANCES[key] then
-			if caster == nil then caster = P.IsCaster(scaleName) end
+			if caster == nil then caster = IsCaster(scaleName) end
 			local stat = CHANCES[key][caster and "spell" or "weapon"]
 			if stat then Add(stat, amount) end
 		elseif key == "ITEM_MOD_HEALTH_SHORT" then
@@ -318,32 +309,38 @@ end
 
 local lastSnapshot
 local readySent = false
+local pending
 
-local Check = ns.Debounce(0.5, function()
+local function Check()
+	pending = nil
 	if not P.Ready() then return end
 	local now = Snapshot()
 	if not readySent then
 		readySent = true
 		lastSnapshot = now
-		ns.Send("PAWN_READY")
+		API.ScorerReady()
 		return
 	end
 	if now ~= lastSnapshot then
 		lastSnapshot = now
-		ns.Send("SCALES_CHANGED")
+		API.ScoresChanged()
 	end
-end)
+end
 
-ns.Listen("LOGIN", function()
-	if Fn("PawnResetTooltips") then hooksecurefunc("PawnResetTooltips", function() Check() end) end
-	-- Pawn sets itself up a moment after login; ask until it is.
-	local ticker
-	ticker = C_Timer.NewTicker(0.5, function()
-		if P.Ready() then
-			ticker:Cancel()
-			Check.now()
-		end
-	end, 120)
-end)
+-- Pawn calls PawnResetTooltips in bursts: one check half a second after the last call.
+local function Soon()
+	if pending then pending:Cancel() end
+	pending = C_Timer.NewTimer(0.5, Check)
+end
 
-function P.WasReadySent() return readySent end
+API.RegisterScorer(P)
+
+-- AuctionArmory loads this at login. Pawn sets itself up a moment after login; ask until it is.
+if Fn("PawnResetTooltips") then hooksecurefunc("PawnResetTooltips", Soon) end
+local ticker
+ticker = C_Timer.NewTicker(0.5, function()
+	if P.Ready() then
+		ticker:Cancel()
+		Check()
+	end
+end, 120)

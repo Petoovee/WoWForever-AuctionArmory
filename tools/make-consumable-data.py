@@ -287,7 +287,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", help="Forever build, e.g. 1.60.1.71139 (default: the latest)")
     ap.add_argument("--cache", help="folder for the downloaded tables")
-    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ConsumableData.lua"))
+    ap.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "AuctionArmory", "ConsumableData.lua"))
     args = ap.parse_args()
     build = args.build or latest_build()
     cache = args.cache or tempfile.mkdtemp(prefix="aa-wago-")

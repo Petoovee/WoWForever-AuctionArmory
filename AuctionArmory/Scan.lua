@@ -144,7 +144,7 @@ local function Evaluate(row)
 		return "pending"
 	end
 	if verdict ~= "now" and verdict ~= "untrained" then return "drop" end
-	local score = ns.Pawn.ItemValue(row.link, run.scale)
+	local score = ns.Scorer.ItemValue(row.link, run.scale)
 	if score == nil then
 		Wait(row, itemID)
 		return "pending"
@@ -322,17 +322,21 @@ local function Kinds(card)
 	return set, filters
 end
 
--- The lowest level a card's "gear at most N levels below" asks for, or nil.
-local function FloorOf(card)
-	local f = card.filters
-	return f.levelsOn and f.levels and math.max(1, (card.level or 1) - f.levels) or nil
-end
+-- The lowest level "gear at most N levels below" asks for, or nil.
+local function FloorOf(card) return ns.Roster.Floor(card) end
 
 -- Rows arrive sorted by the level they ask for. Notes the order as they come, to know
 -- whether the browse may stop once it is past the character's level.
-local function Track(level)
+local function Track(level, key)
 	local o = run.sorted
-	if not level then return end   -- unknown: neither extends nor breaks a run
+	-- Item level too, to see which of the two the server's "level" sort follows.
+	local ilvl = key.itemLevel
+	if ilvl and o.lastIlvl and ilvl < o.lastIlvl then o.ilvlInversions = o.ilvlInversions + 1 end
+	o.lastIlvl = ilvl or o.lastIlvl
+	if not level then   -- unknown: neither extends nor breaks a run
+		o.unknown = o.unknown + 1
+		return
+	end
 	o.count = o.count + 1
 	if o.last and level < o.last then o.inversions = o.inversions + 1 end
 	o.last = level
@@ -340,10 +344,17 @@ local function Track(level)
 		o.above = o.above + 1
 	else
 		-- A row the character can wear after a run above its level: the order can't be
-		-- trusted, and this browse reads to the end.
-		if o.above >= BROKEN_RUN then o.broken = true end
+		-- trusted, and this browse reads to the end. The first such row is kept for the
+		-- saved statistics.
+		if o.above >= BROKEN_RUN then
+			o.broken = true
+			o.breaks = o.breaks + 1
+			o.firstBreak = o.firstBreak or { row = #run.order, item = key.itemID, level = level,
+				ilvl = ilvl, after = o.above, before = o.aboveLevel }
+		end
 		o.above = 0
 	end
+	if level > (run.card.level or 0) then o.aboveLevel = level end
 end
 
 -- The browse may stop only if the rows really come in level order and a long unbroken
@@ -365,11 +376,12 @@ local function AddRow(result)
 		return
 	end
 	local level = AH.GetItemKeyRequiredLevel and AH.GetItemKeyRequiredLevel(key) or nil
+	if level then level = math.max(level, 1) end   -- no requirement is level 1
 	row = { id = id, key = key, minPrice = result.minPrice or 0, quantity = result.totalQuantity or 0,
 		state = "new", own = result.containsOwnerItem, reqLevel = level }
 	run.rows[id] = row
 	run.order[#run.order + 1] = id
-	Track(level)
+	Track(level, key)
 	-- A row of a kind not asked for: the server didn't apply the filter (counted only).
 	local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(key.itemID)
 	if classID and subClassID and run.kinds and not run.kinds[classID .. ":" .. subClassID] then
@@ -440,6 +452,10 @@ function BrowseDone()
 	st.browsed = #run.order
 	st.inversions = run.sorted.inversions
 	st.orderBroken = run.sorted.broken or nil
+	st.breaks = run.sorted.breaks > 0 and run.sorted.breaks or nil
+	st.firstBreak = run.sorted.firstBreak
+	st.ilvlInversions = run.sorted.ilvlInversions
+	st.unknownLevel = run.sorted.unknown > 0 and run.sorted.unknown or nil
 	st.early = st.early or false
 	Score(true)
 end
@@ -461,7 +477,7 @@ end
 
 -- Starts a scan for the card's character on a scale.
 function S.Start(card, scale)
-	if not ns.Queue.IsOpen() or not card or not scale or not ns.Pawn.Ready() then return false end
+	if not ns.Queue.IsOpen() or not card or not scale or not ns.Scorer.Ready() then return false end
 	ns.Queue.Drop("scan")
 	ns.Queue.Drop("price")
 	worker:Hide()
@@ -470,9 +486,10 @@ function S.Start(card, scale)
 		phase = "browse", rows = {}, order = {}, byItem = {},
 		card = card, scale = scale, isMe = ns.Roster.IsMe(card),
 		floor = FloorOf(card), kinds = kinds, kindFilters = kindFilters,
-		sorted = { count = 0, inversions = 0, above = 0 },
+		sorted = { count = 0, inversions = 0, above = 0, breaks = 0, ilvlInversions = 0, unknown = 0 },
 		stats = { at = time(), who = card.key, scale = scale, start = Clock(), lookups = 0, skipped = 0 },
 	}
+	run.stats.floor = run.floor
 	SaveStats(run.stats)
 	S.InvalidateOffers()
 	ns.Queue.Push({

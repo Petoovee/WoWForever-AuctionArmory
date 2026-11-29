@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: AuctionArmory: Pawn
+## Notes: Scores AuctionArmory's lists with your Pawn scales. AuctionArmory loads it when it is the chosen scorer.
+## Author: petoovee
+## Version: 1.0.0
+## Dependencies: AuctionArmory, Pawn
+## LoadOnDemand: 1
+## Group: AuctionArmory
+## X-AuctionArmory-Scorer: Pawn
+## IconTexture: Interface\AddOns\AuctionArmory\Textures\Icon
+## Category: Auctions
+
+Pawn.lua

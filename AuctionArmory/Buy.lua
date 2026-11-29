@@ -72,8 +72,9 @@ function B.Auction(offer, forKey, done)
 		end
 		if done then done(ok, why) end
 	end, true, { auctionID = offer.auctionID })
-	local ok, err = pcall(Queue.Direct, AH.PlaceBid, offer.auctionID, offer.buyout)
-	if not ok then Settle(false, err) end
+	-- Called straight from the click, with nothing in between: the game only lets an addon
+	-- buy during the player's own click. Through pcall, the game blocked it (see NOTES.md).
+	AH.PlaceBid(offer.auctionID, offer.buyout)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -149,8 +150,7 @@ end
 function B.Quote(row, quantity, done)
 	Queue.Hold(true)
 	Wait("quote", done, false, { itemID = row.itemID, quantity = quantity })
-	local ok, err = pcall(Queue.Direct, AH.StartCommoditiesPurchase, row.itemID, quantity)
-	if not ok then Settle(nil, err) end
+	AH.StartCommoditiesPurchase(row.itemID, quantity)   -- straight from the click (see B.Auction)
 end
 
 -- Step 4, confirm. done(ok, why).
@@ -162,8 +162,7 @@ function B.Confirm(row, quantity, done)
 		end
 		if done then done(ok, why) end
 	end, true)
-	local ok, err = pcall(Queue.Direct, AH.ConfirmCommoditiesPurchase, row.itemID, quantity)
-	if not ok then Settle(false, err) end
+	AH.ConfirmCommoditiesPurchase(row.itemID, quantity)   -- straight from the click (see B.Auction)
 end
 
 -- Cancel at any step.

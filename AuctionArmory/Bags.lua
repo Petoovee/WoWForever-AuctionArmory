@@ -1,6 +1,6 @@
 -- AuctionArmory: Bags
--- Upgrade arrows in the bags. The rule is Pawn's (PawnShouldItemLinkHaveUpgradeArrow), so
--- an arrow always agrees with what hovering the item says:
+-- Upgrade arrows in the bags. The rule is the scorer's (its IsUpgrade; for Pawn,
+-- PawnShouldItemLinkHaveUpgradeArrow), so an arrow agrees with what hovering the item says:
 --   green  an upgrade, and nothing in its tooltip is red: it can be put on now
 --   grey   an upgrade whose only red line is the level: one to keep for later
 --   none   anything else red (class, skill, reputation, armor not learned), or no upgrade
@@ -14,9 +14,9 @@ ns.Bags = A
 
 local RETRIES = 5
 local answers = {}    -- link -> "green" | "grey" | "none"
-local tries = {}      -- link -> how often Pawn said "not sure yet"
+local tries = {}      -- link -> how often the scorer said "not sure yet"
 
-function A.Enabled() return ns.db and ns.db.arrows and ns.Pawn.Ready() end
+function A.Enabled() return ns.db and ns.db.arrows and ns.Scorer.Ready() and ns.Scorer.Has("IsUpgrade") end
 
 local Retry
 
@@ -26,7 +26,7 @@ function A.Answer(link)
 	if not link or not A.Enabled() then return nil end
 	local known = answers[link]
 	if known then return known ~= "none" and known or nil end
-	local upgrade = ns.Pawn.IsUpgrade(link)
+	local upgrade = ns.Scorer.IsUpgrade(link)
 	local answer
 	if upgrade == nil then
 		tries[link] = (tries[link] or 0) + 1
@@ -86,7 +86,7 @@ A.Changed = Changed
 Retry = ns.Debounce(0.5, function() ns.Send("ARROWS_CHANGED") end)
 
 ns.Listen("SCALES_CHANGED", Changed)
-ns.Listen("PAWN_READY", Changed)
+ns.Listen("SCORER_READY", Changed)
 ns.Listen("CARD_CHANGED", function(key)
 	if key == ns.Roster.MyKey() then Changed() end
 end)

@@ -1,6 +1,6 @@
 -- AuctionArmory: Widgets
 -- The look and the parts: nine-slice frames, text, buttons, tick boxes, number and money
--- fields, the meter bar, a scrolling list, a dropdown with its menu, and money text with
+-- fields, a scrolling list, a dropdown with its menu, and money text with
 -- fitting. Its own style: a dark plate with a fine gold edge, gold capitals for headings,
 -- gold-rimmed buttons. The textures are drawn by tools/make-textures.py.
 
@@ -320,29 +320,6 @@ function W.MoneyField(parent, onChange, onCommit)
 		self.silverIcon:SetAlpha(dim and 0.5 or 1)
 	end
 	function f:HasFocus() return self.gold:HasFocus() or self.silver:HasFocus() end
-	return f
-end
-
----------------------------------------------------------------------------------------------
--- The meter bar
----------------------------------------------------------------------------------------------
-
-function W.Meter(parent, width, height)
-	local f = CreateFrame("Frame", nil, parent)
-	f:SetSize(width or 60, height or 6)
-	f.bg = f:CreateTexture(nil, "BACKGROUND")
-	f.bg:SetAllPoints()
-	f.bg:SetColorTexture(0, 0, 0, 0.5)
-	f.fill = f:CreateTexture(nil, "ARTWORK")
-	f.fill:SetTexture(MEDIA .. "Bar")
-	f.fill:SetPoint("TOPLEFT")
-	f.fill:SetPoint("BOTTOMLEFT")
-	function f:SetValue(v)
-		v = math.max(0, math.min(1, v or 0))
-		local w = self:GetWidth() * v
-		self.fill:SetWidth(math.max(1, w))
-		self.fill:SetShown(v > 0)
-	end
 	return f
 end
 
