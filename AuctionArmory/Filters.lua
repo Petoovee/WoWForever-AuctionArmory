@@ -105,7 +105,7 @@ function F.UpgradesActive(card, setShown)
 	if u.levelsOn and u.levels then out[#out + 1] = "≤" .. u.levels .. " levels below" end
 	if card then
 		local f = card.filters
-		if f.buyoutOn and f.buyout and not setShown then out[#out + 1] = "Up to " .. W.Money(f.buyout, 1, 10) end
+		if f.buyoutOn and f.buyout and not setShown then out[#out + 1] = "Up to " .. W.Money(f.buyout, 10) end
 		if f.bestArmor then out[#out + 1] = "Best armor" end
 		if f.minGainOn and f.minGain then out[#out + 1] = "≥" .. f.minGain .. "%" end
 		if f.hands == "TWO" then out[#out + 1] = "Two-handers" elseif f.hands == "ONE" then out[#out + 1] = "One-handers" end

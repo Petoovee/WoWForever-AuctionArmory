@@ -52,7 +52,6 @@ local function Box()
 		v:SetPoint("TOPRIGHT", -16, y)
 		return l, v
 	end
-	box.oldLabel, box.old = Line(-82)
 	box.l1, box.v1 = Line(-100)
 	box.l2, box.v2 = Line(-118)
 
@@ -91,7 +90,7 @@ end
 local function Reset(b)
 	b.onQty = nil
 	b.SetQty = function() end
-	for _, w in ipairs({ b.qty, b.qtyLabel, b.one, b.stack, b.all, b.oldLabel, b.old, b.l2, b.v2 }) do w:Hide() end
+	for _, w in ipairs({ b.qty, b.qtyLabel, b.one, b.stack, b.all, b.l2, b.v2 }) do w:Hide() end
 	b.status:SetText("")
 	b.ok:Disable()
 	b.ok:SetLabel("Buy")
@@ -160,15 +159,7 @@ function BB.Gear(row, card)
 		end
 		b.v1:SetText(W.Money(offer.buyout))
 		b.v2:SetText(W.Money(ns.Results.Net(offer.buyout, offer.sell)))
-		if offer.lastBuyout and offer.lastBuyout ~= offer.buyout then
-			b.oldLabel:SetText("Was")
-			b.old:SetText(W.Money(offer.lastBuyout))
-			b.oldLabel:Show()
-			b.old:Show()
-			Status("The price changed.", offer.buyout > offer.lastBuyout and "red" or "green")
-		else
-			Status("")
-		end
+		Status("")
 		if GetMoney() < offer.buyout then
 			Status("You don't have enough gold.", "red")
 			return

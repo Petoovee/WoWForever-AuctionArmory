@@ -320,6 +320,7 @@ AHF.SetDisplayMode = noop
 AHF.SetTitle = noop
 local browse, searches = {}, {}
 local function Key(id) return { itemID = id, itemLevel = 30, itemSuffix = 0, battlePetSpeciesID = 0 } end
+local OWN_ITEM = 111   -- one of the Nice Ring auctions is ours
 local AUCTIONS = {   -- id -> { buyouts }
 	[101] = { 2000, 2500 }, [102] = { 9000 }, [103] = { 100 }, [111] = { 1500 }, [112] = { 30000 },
 	[121] = { 4000 }, [122] = { 3000 }, [130] = { 100 }, [110] = { 10 },
@@ -355,7 +356,8 @@ _G.C_AuctionHouse = {
 				and (not q.minLevel or q.minLevel == 0 or it[5] >= q.minLevel) then
 				local min = consumables and 150 or math.huge
 				for _, r in ipairs(auctionRows[id] or {}) do min = math.min(min, r.buyoutAmount) end
-				allRows[#allRows + 1] = { itemKey = Key(id), minPrice = min, totalQuantity = 5, level = it[5] }
+				allRows[#allRows + 1] = { itemKey = Key(id), minPrice = min, totalQuantity = 5, level = it[5],
+					containsOwnerItem = id == OWN_ITEM }
 			end
 		end
 		local byLevel = q.sorts[1].sortOrder == Enum.AuctionHouseSortOrder.Level
@@ -480,7 +482,10 @@ for _, o in ipairs(offers) do names[o.name] = o end
 Check(names["Fine Cap"] and names["Grand Cap"] and names["Nice Ring"] and names["Good Mace"], "candidates found")
 Check(not names["Plate Cap"] and not names["High Helm"], "unwearable gear left out")
 Check(names["Big Axe"] and names["Big Axe"].usable == "untrained", "untrained weapon kept aside")
-Check(names["Fine Cap"].priceKnown and names["Fine Cap"].buyout == 2000, "price checked")
+Check(not names["Fine Cap"].priceKnown and names["Fine Cap"].buyout == 2000, "browse price used, no search")
+local searched = {}
+for _, id in ipairs(searches) do searched[id] = true end
+Check(searched[OWN_ITEM] and not searched[101], "only the row with our own auction was looked up")
 local st = ns.Scan.Stats()
 Check(st.early == true and st.browsed < #allRows, ("browse stopped early (%d of %d rows)"):format(st.browsed or 0, #allRows))
 Check(not sampleAsked[130], "above-level row dropped before its sample link")

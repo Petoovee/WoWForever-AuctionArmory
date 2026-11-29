@@ -65,7 +65,7 @@ function BS.Set(offers, snap)
 			summary:SetText("Nothing fits.")
 		else
 			summary:SetText(("%d item%s, +%s points for %s (net %s)"):format(#chosen.items,
-				#chosen.items == 1 and "" or "s", ns.Num(chosen.g), W.Money(chosen.b, 1), W.Money(chosen.n, 1)))
+				#chosen.items == 1 and "" or "s", ns.Num(chosen.g), W.Money(chosen.b), W.Money(chosen.n)))
 		end
 	end
 	return chosen.items

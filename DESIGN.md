@@ -152,30 +152,25 @@ gear, and calls no game functions, so it can be tested offline.
 
 ## 4. The gear scan
 
-Three steps:
+Two steps:
 
 1. **Browse:** one search for all weapons and armor. It gives one row per item and variant,
    with that row's lowest price.
 2. **Score:** every row is scored from a real auction's link (`GetItemKeySampleLink`; a link
    built from the row's key would lose the variant). Rows that can beat the worn gear become
-   *candidates*; the rest drop out.
-3. **Verify:** one item search per candidate reads the real auctions. It keeps the cheapest
-   buyout the character can equip, which becomes an *offer*.
+   *offers*, at the row's lowest price; the rest drop out.
 
 - **One request queue:** the auction house takes one request at a time, so everything that
   talks to the server goes through a single queue that waits its turn and respects
   `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`.
-- **List at once, correct as it goes:** candidates go into the list as soon as step 2
-  finishes, at their row's lowest price, and step 3 fixes the prices as it goes. The player
-  can buy during the scan.
-- **Skip searches the list can't show:** a candidate's price isn't looked up when the result
-  could not change the list:
-  - it's too expensive for the price filters (judged by buyout)
-  - "Top N" or "hide worse deals" would hide it at any price (judged by net cost)
-  - in budget mode, no set could need it
-
-  The skipped candidates stay in memory. When a filter change or a purchase makes one
-  relevant, its price is looked up then.
+- **The browse price is the price:** the game can only look up one item's auctions per
+  search, and the server paces those searches, so checking every offer took longer than the
+  scan. The list, the picks and the best set go by the browse's lowest price. The real price
+  is looked up when the player presses Buy (section 9). The one exception: a shown offer
+  whose row holds one of the player's own auctions is looked up, as the browse price may be
+  theirs.
+- **List at once:** offers go into the list as soon as step 2 finishes. The player can buy
+  during the scan.
 - **Level floor:** with "gear at most N levels below" (on at 5 by default), the browse query
   doesn't ask for gear below that level, so the scan gets shorter. Gear with no level
   requirement counts as level 1.
@@ -238,10 +233,11 @@ One block per slot group, with an amber heading that folds away. Columns:
 - **Gain:** "+49%", the gain over what is worn.
 - **Per point:** net cost divided by gain, rounded to the copper. An item that costs anything
   never shows 0 (a fraction of a copper reads as 1c).
-- **Fitting prices:** a price never spills into the next column. If it's too wide, it drops
-  its copper, then its silver. The purchase box always shows the full price.
+- **Prices** always show gold, silver and copper with coin icons, zeros included (0g 40s 0c),
+  everywhere. A price too wide for its column gets smaller coins; the amounts are never
+  shortened.
 - **Row tooltip:** the item, with the worn item it replaces beside it (the alt's item when
-  the list is for an alt). Notes say what the player is short of: gold, level and so on.
+  the list is for an alt). Nothing is added to either: the columns already say it.
 - **Status line:** what the scan is doing and how far along it is, or why the list is short
   (left out by a filter, or not yet loaded).
 - **A settings button** on the tab opens the settings page (section 12).
@@ -364,10 +360,10 @@ of a kind than can be worn at once.
 
 ## 9. Buying gear
 
-- A confirmation box shows the item, the buyout, the net cost, and the old price above it if
-  it changed. Buyout only, no bidding (`PlaceBid` with the buyout, from a click).
-- The price is looked up again just before buying, and again after, because more copies may
-  be for sale at a higher price.
+- A confirmation box shows the item, the buyout and the net cost. Buyout only, no bidding
+  (`PlaceBid` with the buyout, from a click).
+- The price is looked up when the box opens, so the box shows the real price, and again after
+  buying, because more copies may be for sale at a higher price.
 - The purchase is written down as *bought* (section 10).
 
 ---
@@ -460,7 +456,7 @@ to keep everything inline.
 | `Compare.lua` | slot groups, hand rules, unique-equipped, gain and noise floor | no | 250 |
 | `Queue.lua` | the one auction-house request queue: turns, throttle, timeouts, retries | yes | 150 |
 | `Scan.lua` | gear scan steps 1–2, candidates, slow-loading rows, scan statistics | yes | 500 |
-| `Prices.lua` | gear scan step 3, skip rules, late lookups, lookups before and after a purchase | yes | 400 |
+| `Prices.lua` | real prices: before and after a purchase, and for rows holding the player's own auctions | yes | 200 |
 | `Results.lua` | offers into rows: net cost, per point, picks, Top N, hide worse deals, character filters, the "left out" summary | no | 300 |
 | `Plan.lua` | best set: ladder, 3-D front, pruning, choosing a rung | no | 350 |
 | `ConsumableData.lua` | generated, not written by hand | no | data |
@@ -544,9 +540,8 @@ data.
 
 1. **Settings page form:** a page inside the game's own Settings window (AddOns list), drawn
    with the addon's own parts. The button on each tab opens it.
-2. **Skip rules as one rule:** Prices looks up only the offers the list (or the best set)
-   shows, in the order shown, and rebuilds the list as prices come in. This covers all three
-   skip rules in section 4, and late lookups follow from it.
+2. **Prices are looked up at Buy only** (section 4), not for every offer the list shows.
+   Earlier, every shown offer was looked up after the scan; that took longer than the scan.
 3. **Untrained weapons** are ticked on in the Filters menu's weapon kinds, where each one says
    "(not trained yet)".
 4. **First scan:** a tab scans on its own the first time it is shown at each visit to the

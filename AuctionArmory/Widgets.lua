@@ -127,32 +127,23 @@ local function Group(n)
 	return tostring(n)
 end
 
--- Money the game's way, with coin icons and no zero parts.
--- drop: 0 keeps everything, 1 drops the copper, 2 drops the silver too.
-function W.Money(copper, drop, icon)
+-- Money with coin icons, always as gold, silver and copper, zeros included: 0g 40s 0c.
+-- icon: the coin size (12 when left out).
+function W.Money(copper, icon)
 	copper = math.floor((copper or 0) + 0.5)
 	icon = icon or 12
 	local g = math.floor(copper / 10000)
 	local s = math.floor(copper / 100) % 100
 	local c = copper % 100
-	local parts = {}
-	if g > 0 then parts[#parts + 1] = Group(g) .. GOLD:format(icon, icon) end
-	if s > 0 and (drop or 0) < 2 then parts[#parts + 1] = s .. SILVER:format(icon, icon) end
-	if c > 0 and (drop or 0) < 1 then parts[#parts + 1] = c .. COPPER:format(icon, icon) end
-	if #parts == 0 then
-		if copper == 0 then return "0" .. COPPER:format(icon, icon) end
-		-- Everything dropped (under a gold, too wide): the biggest part there is.
-		if s > 0 then return s .. SILVER:format(icon, icon) end
-		return c .. COPPER:format(icon, icon)
-	end
-	return table.concat(parts, " ")
+	return Group(g) .. GOLD:format(icon, icon) .. " " .. s .. SILVER:format(icon, icon) .. " "
+		.. c .. COPPER:format(icon, icon)
 end
 
--- Puts money into a font string so it never spills over `width`: if it's too wide, it
--- drops its copper, then its silver.
+-- Puts money into a font string within `width`: if it's too wide, the coins get smaller.
+-- The amounts are never shortened.
 function W.FitMoney(fs, copper, width)
-	for drop = 0, 2 do
-		fs:SetText(W.Money(copper, drop))
+	for _, icon in ipairs({ 12, 10, 8 }) do
+		fs:SetText(W.Money(copper, icon))
 		local w = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
 		if w <= width then return end
 	end

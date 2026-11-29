@@ -1,14 +1,10 @@
 -- AuctionArmory: Prices
--- Gear scan step 3: one item search per candidate reads the real auctions and keeps the
--- cheapest buyout, which becomes the offer's price. Also the skip rules, late lookups, and
--- the lookups before and after a purchase.
---
--- Skip rules: a price is only looked up when the result could change the list. The list
--- (Results, or the best set) says which offers it shows; only those are looked up, in the
--- order shown. A candidate that is too expensive for the price filters, that Top N or "hide
--- worse deals" would hide at its lowest possible price, or that no set needs, is not shown,
--- so not looked up. It stays in memory; when a filter change or a purchase makes it shown,
--- it is looked up then.
+-- Real prices: one item search reads an item's auctions and keeps the cheapest buyout anyone
+-- but us can buy, with the auction to buy. The list goes by the browse's lowest price; a
+-- search is made only
+--   - just before buying (the Buy box shows the real price, and needs the auction),
+--   - just after buying (more copies may be for sale at a higher price),
+--   - for a shown offer whose browse price may be one of our own auctions.
 
 local _, ns = ...
 local P = {}
@@ -53,7 +49,6 @@ end
 local function Apply(offer, info)
 	queued[offer] = nil
 	if info then
-		offer.lastBuyout = offer.priceKnown and offer.buyout or nil
 		offer.buyout = info.buyoutAmount
 		offer.auctionID = info.auctionID
 		offer.priceKnown = true
@@ -123,11 +118,14 @@ function Lookup(offer, done, urgent)
 	}, urgent)
 end
 
--- The list shows these offers, in this order: look up the prices not known yet.
+-- The list shows these offers, in this order. Only those whose browse price may be one of
+-- our own auctions are looked up; the rest keep the browse price until bought.
 -- skipped: how many candidates the list doesn't show (for the statistics).
 function P.Want(list, skipped)
 	for _, offer in ipairs(list) do
-		if not offer.priceKnown and not offer.gone and not queued[offer] then Lookup(offer) end
+		if offer.row and offer.row.own and not offer.priceKnown and not offer.gone and not queued[offer] then
+			Lookup(offer)
+		end
 	end
 	if skipped then ns.Scan.NoteVerify(0, 0, skipped) end
 end
@@ -140,8 +138,7 @@ function P.Forget()
 	verifyStart = nil
 end
 
--- Just before buying: the price again. done(offer, failed) with offer.lastBuyout set when
--- the price changed.
+-- Just before buying: the real price and the auction to buy. done(offer, failed).
 function P.Fresh(offer, done)
 	offer.priceKnown = false
 	Lookup(offer, done, true)

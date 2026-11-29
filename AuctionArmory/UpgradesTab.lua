@@ -66,27 +66,6 @@ local function RowTooltip(rowFrame)
 	local card = current.card
 	GameTooltip:SetOwner(rowFrame, "ANCHOR_RIGHT")
 	Muted(card, function() GameTooltip:SetHyperlink(o.link) end)
-	-- Notes: what the player is short of, and whom it is for.
-	local notes = {}
-	if not ns.Roster.IsMe(card) then notes[#notes + 1] = { "For " .. ns.Roster.Colored(card, card.key), "text" } end
-	if o.usable == "untrained" then
-		notes[#notes + 1] = { "Not trained yet: " .. (C_Item.GetItemSubClassInfo(o.classID, o.subClassID) or "?"), "amber" }
-	end
-	local money = GetMoney()
-	if (o.buyout or 0) > money then
-		notes[#notes + 1] = { "Short of " .. W.Money(o.buyout - money) .. " to buy it", "red" }
-	end
-	if not o.priceKnown then notes[#notes + 1] = { "Lowest price seen; not checked yet", "dim" } end
-	if r.pct then
-		notes[#notes + 1] = { ("Gain %s over what it replaces"):format(ns.GainText(r.gain, r.pct)), "green" }
-	else
-		notes[#notes + 1] = { ("Gain %s points (nothing there now)"):format(ns.Num(r.gain)), "green" }
-	end
-	if #notes > 0 then GameTooltip:AddLine(" ") end
-	for _, n in ipairs(notes) do
-		local c = W.COLORS[n[2]]
-		GameTooltip:AddLine(n[1], c[1], c[2], c[3], true)
-	end
 	GameTooltip:Show()
 
 	-- The worn item it replaces beside it (the alt's item when the list is for an alt).
@@ -96,8 +75,6 @@ local function RowTooltip(rowFrame)
 		ShoppingTooltip1:ClearAllPoints()
 		ShoppingTooltip1:SetPoint("TOPLEFT", GameTooltip, "TOPRIGHT", 4, 0)
 		Muted(card, function() ShoppingTooltip1:SetHyperlink(replaced.link) end)
-		ShoppingTooltip1:AddLine(" ")
-		ShoppingTooltip1:AddLine(replaced.bought and "Bought, on its way" or "Worn now", 0.6, 0.6, 0.6)
 		ShoppingTooltip1:Show()
 	end
 end
@@ -188,7 +165,7 @@ local function FillRow(row, line)
 	cells.pick:SetText(pick and pick[1] or "")
 	if pick then W.SetColor(cells.pick, pick[2]) end
 	cells.gain:SetText(ns.GainText(r.gain, r.pct))
-	local priceColor = o.priceKnown and "text" or "dim"
+	local priceColor = "text"
 	W.SetColor(cells.buyout, (o.buyout or 0) > GetMoney() and "red" or priceColor)
 	W.FitMoney(cells.buyout, o.buyout or 0, COLUMNS[4].width - 8)
 	W.SetColor(cells.net, priceColor)
@@ -196,7 +173,7 @@ local function FillRow(row, line)
 	W.SetColor(cells.per, priceColor)
 	W.FitMoney(cells.per, r.perPoint, COLUMNS[6].width - 8)
 	row.buy:Show()
-	row.buy:SetEnabled(o.priceKnown and not o.gone and (o.buyout or 0) <= GetMoney() and not ns.Buy.Busy())
+	row.buy:SetEnabled(not o.gone and (o.buyout or 0) <= GetMoney() and not ns.Buy.Busy())
 end
 
 ---------------------------------------------------------------------------------------------

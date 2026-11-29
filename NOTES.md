@@ -96,7 +96,8 @@ Each scan's timings and counts are saved per character in
 
 | Field | Meaning |
 |---|---|
-| `browse`, `score`, `verify` | seconds spent in each step |
+| `browse`, `score` | seconds spent in each step |
+| `verify` | seconds spent looking prices up for rows holding your own auctions |
 | `browsed`, `rows`, `candidates` | rows the browse read; rows scored; rows that can beat the worn gear |
 | `early` | true when the level-sorted browse stopped above the character's level |
 | `inversions`, `orderBroken` | rows that came out of level order; true if a wearable row came after a run above the level (then no early stop) |
@@ -105,7 +106,7 @@ Each scan's timings and counts are saved per character in
 | `unknownLevel` | rows whose required level the client didn't report |
 | `floor` | the lowest required level the browse asked for ("gear at most N levels below"); missing when off |
 | `unasked` | rows of a kind the browse didn't ask for (the server ignored the filter) |
-| `lookups`, `skipped` | prices looked up; candidates the list didn't show |
+| `lookups`, `skipped` | prices looked up (own-auction rows only); candidates the list didn't show |
 | `pending` | rows the client still hadn't loaded when scoring ended |
 | `rescore` | true when no new search was made (another character or scale) |
 

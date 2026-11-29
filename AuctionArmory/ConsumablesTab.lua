@@ -73,18 +73,6 @@ local function MakeRow(row)
 		local card = current.card
 		local function Set() GameTooltip:SetHyperlink(line.row.link) end
 		if card and not ns.Roster.IsMe(card) then ns.Scorer.Muted(Set) else Set() end
-		local j = line.row.judged
-		GameTooltip:AddLine(" ")
-		if j.class == "score" then
-			GameTooltip:AddLine(("Worth %s points on %s"):format(ns.Num(j.score), ns.Scorer.ScaleLabel(current.scale)), 0.35, 0.85, 0.4)
-		elseif j.class == "unknown" then
-			GameTooltip:AddLine("AuctionArmory's data doesn't know this one.", 0.6, 0.6, 0.6)
-		elseif j.class == "useless" then
-			GameTooltip:AddLine("Of no use on this scale.", 0.6, 0.6, 0.6)
-		end
-		if (line.row.minPrice or 0) > GetMoney() then
-			GameTooltip:AddLine("Short of " .. W.Money(line.row.minPrice - GetMoney()), 0.95, 0.35, 0.3)
-		end
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
