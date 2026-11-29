@@ -1,0 +1,489 @@
+# AuctionArmory: design
+
+AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. It scores gear
+with the player's Pawn scales and shows the best buys slot by slot. It can put together the
+best set of upgrades for a budget, and lists the consumables worth buying.
+
+**Status:** design only, no code yet.
+
+Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed.
+
+Sections 1–12 say what the addon does. Sections 13–15 map it onto files and say which
+pieces are shared and which stay inside one file. Section 16 is what is still open.
+
+---
+
+## 1. Scope
+
+**In:**
+- an **Upgrades** tab at the auction house: a scan, a list per slot, filters, buying
+- the best set for a budget, with a net-cost limit
+- a **Consumables** tab at the auction house
+- scoring by Pawn only
+- lists for the account's other characters
+- a mail helper for gear bought for another character
+- upgrade arrows in the bags, the game's and EllesmereUI Bags'
+- a settings page
+
+**Out:**
+- weights of its own, and scoring by any addon other than Pawn
+- bidding: everything is bought at buyout
+- a minimap button
+- a slash command
+- languages other than English
+- score lines in tooltips around the game (Pawn writes those)
+- bag addons other than EllesmereUI Bags
+- a catalogue of the auction house's items scored ahead of time (looked at and dropped: it
+  only saves the score step, 2–14 s of a 25–75 s scan, and variants "of the Tiger" can only
+  be scored from a live auction's link anyway)
+
+---
+
+## 2. Scoring: Pawn only
+
+Pawn is a hard dependency (`## Dependencies: Pawn`). AuctionArmory never holds weights of its
+own. It asks Pawn every time, so the numbers always match what Pawn shows in its own tooltips.
+
+**What Pawn is asked** (all confirmed present in Pawn 2.14.8):
+
+| Need | Pawn function | Asked by |
+|---|---|---|
+| Is Pawn loaded and has it read its scales? | `PawnIsReady` | everything below |
+| Which scales exist, and their weights | `PawnGetAllScalesEx`, `PawnCommon.Scales` | scale field, consumables |
+| Pawn's record of an item, read as for sale (no enchant) | `PawnGetItemData` | gear scoring |
+| An item's value on one scale | `PawnGetSingleValueFromItem` | gear scoring |
+| A set of stats that is not an item (an elixir) | `PawnGetItemValue` | consumables |
+| Whether the item type can have stats at all | `PawnCanItemHaveStats` | gear scoring |
+| Should a bag item have an upgrade arrow? | `PawnShouldItemLinkHaveUpgradeArrow` | bag arrows |
+| Notice when scales change | hook `PawnResetTooltips` | the change watcher |
+
+- **A guarded wrapper:** every Pawn function is looked up by name in one table. If a Pawn
+  update renames one, that reads as "Pawn not ready", not as a Lua error in the middle of a scan.
+- **Pawn's answer stands:** if Pawn keeps no record of an item (a shirt, a use-only trinket),
+  the item scores 0. It is not "still loading", otherwise a worn item like that would keep the
+  gear snapshot from ever being complete.
+- **Scale per character:**
+  1. the scale chosen for that character in the tab's scale field,
+  2. else Pawn's scale for the talent tree the character had the most points in,
+  3. else the first of its scales.
+
+  For the character being played, the choices are the scales Pawn shows. For another
+  character, Pawn's own notes say which scales that character has switched on
+  (`PerCharacterOptions`, account-wide). With no notes, the class's scales are used.
+- **Pawn's weapon options are respected:** a Pawn scale can hide one-hand or two-hand
+  upgrades (a tank's scale). Those options feed the hand rules in section 3.
+- **Scale changes:** Pawn calls `PawnResetTooltips` for many reasons, including purely
+  cosmetic ones. So AuctionArmory keeps a text snapshot of what the scores depend on: scale
+  names, weights, which characters have them, the weapon options. Only when that snapshot
+  changes does it rescore, once per burst of changes.
+- **Tooltips belong to Pawn.** Pawn already writes the score and the upgrade % into every item
+  tooltip for the character being played. The exception is a row of a list made for another
+  character: Pawn's lines would describe the wrong character, so they are muted for that
+  tooltip only. Pawn's own two tooltip options are flipped for the duration of the call and
+  always restored.
+- **Consumables:** Pawn doesn't score consumables. Their stats come from generated data
+  (section 7) under the game's stat names (`ITEM_MOD_AGILITY_SHORT`). One table maps those
+  to Pawn's names (`Agility`), chance ratings to Pawn's percent, health to Stamina and mana to
+  Intellect where the scale weighs neither. Pawn then sums them with `PawnGetItemValue`, so a
+  consumable's score is in the same points as gear. A chance that only works with weapons or
+  only with spells counts on a scale of that kind: a caster's scale weighs Intellect, Spirit,
+  spell damage and healing above Strength, Agility and attack power.
+
+---
+
+## 3. Comparing with what's worn
+
+Pawn gives one number per item. Where the item goes and how much it gains there is
+AuctionArmory's job. This logic is pure: it takes a scored item and a snapshot of the worn
+gear, and calls no game functions, so it can be tested offline.
+
+- **Slot groups,** listed in the game's order. Most item types fill one slot. Rings and
+  trinkets come two at a time. Everything held in the hands is one kind: a two-hander, a
+  shield and two one-handers all compete for the same place.
+- **Gain is measured against what it replaces:**
+  - **The figure:** gain as a percent of what is there now. When the slot is empty, or what's
+    there scores 0, it is shown in points instead.
+  - **The noise floor:** anything under a 0.5% gain is not an upgrade.
+- **Hands:**
+  - a two-hander empties the off hand
+  - an off-hand weapon is only offered to a character that can dual wield
+  - a one-hand weapon can show up twice, once for the main hand and once for the off hand
+- **How the character fills its hands:** "TWO", "ONE" or "ANY". This changes what counts as
+  an upgrade. A character holding a two-hander who says "ONE" gets offered a one-hander plus a
+  shield as the hands will be, without the two-hander.
+- **Unique-equipped:** a second copy can't go beside the first.
+- **Bought but not worn yet:** an item bought here counts as worn by the character it was
+  bought for (section 10), so the list doesn't offer a second chest to replace the one on
+  its way.
+
+---
+
+## 4. The gear scan
+
+Three steps:
+
+1. **Browse:** one search for all weapons and armor. It gives one row per item and variant,
+   with that row's lowest price.
+2. **Score:** every row is scored from a real auction's link (`GetItemKeySampleLink`; a link
+   built from the row's key would lose the variant). Rows that can beat the worn gear become
+   *candidates*; the rest drop out.
+3. **Verify:** one item search per candidate reads the real auctions. It keeps the cheapest
+   buyout the character can equip, which becomes an *offer*.
+
+- **One request queue:** the auction house takes one request at a time, so everything that
+  talks to the server goes through a single queue that waits its turn and respects
+  `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`.
+- **List at once, correct as it goes:** candidates go into the list as soon as step 2
+  finishes, at their row's lowest price, and step 3 fixes the prices as it goes. The player
+  can buy during the scan.
+- **Skip searches the list can't show:** a candidate's price isn't looked up when the result
+  could not change the list:
+  - it's too expensive for the price filters (judged by buyout)
+  - "Top N" or "hide worse deals" would hide it at any price (judged by net cost)
+  - in budget mode, no set could need it
+
+  The skipped candidates stay in memory. When a filter change or a purchase makes one
+  relevant, its price is looked up then.
+- **Level floor:** with "gear at most N levels below", the browse query doesn't ask for
+  gear below that level, so the scan gets shorter.
+- **Scoring runs a few milliseconds per frame,** so the game stays smooth.
+- **"Can equip right now"** comes from the item's tooltip data (`C_TooltipInfo`): any red
+  line means no.
+  - **Untrained weapons:** if the only red line is a weapon kind the character can train but
+    hasn't, the item is kept aside as *untrained*. It appears once the player says they'll
+    train that kind.
+  - **Other characters:** for a list made for one, the same lines are judged from what that
+    character's card knows.
+- **Slow item loading:** the client hadn't loaded about two rows in three when first asked.
+  They are requested and read as they arrive. A few stragglers are read in the background
+  while prices are checked. Many of them mean the client is still loading after a patch, so
+  the scan waits and says so in the status line.
+- **Scan statistics:** each scan's timings and counts are saved per character, for diagnosing
+  slow scans. Nothing shows them in the game; they are read from the saved file.
+
+APIs: `C_AuctionHouse.SendBrowseQuery`, `GetBrowseResults`, `RequestMoreBrowseResults`,
+`GetItemKeySampleLink`, `SendSearchQuery`, `GetItemSearchResultInfo`,
+`RequestMoreItemSearchResults`, and the `ITEM_SEARCH_RESULTS_*` and `AUCTION_HOUSE_*` events.
+
+---
+
+## 5. The Upgrades list
+
+One block per slot group, with an amber heading that folds away. Columns:
+
+| Item | Pick | Gain + meter | Buyout | Net cost | Per point | Buy |
+|---|---|---|---|---|---|---|
+
+- **Net cost is the price every value judgement uses:** the buyout minus what a vendor pays
+  for the item later, never below 0. An item listed at or below its vendor price costs nothing
+  in the end. The per-point price, the Best value pick, Top N and "hide worse deals" all go by
+  net cost. What the player can afford, "Buyout up to" and the budget go by the buyout, because
+  that is what leaves the purse now. Two offers with the same net cost per point are ordered
+  by gain.
+- **Item:** name in its quality color. Weapons also say how they're held ("One-Hand",
+  "Two-Hand"), so mixed main-hand lists read clearly.
+- **Picks:**
+  - **Best upgrade:** the biggest gain.
+  - **Best value:** the lowest net cost per point. It only counts items that give at least
+    25% of the slot's best gain, so a +0.1 upgrade for 2 copper never wins.
+  - **Best of both:** when one item is both.
+- **Gain + meter:** "+49%", with a bar that compares the gain with the best in the slot.
+- **Per point:** net cost divided by gain, rounded to the copper. An item that costs anything
+  never shows 0 (a fraction of a copper reads as 1c).
+- **Fitting prices:** a price never spills into the next column. If it's too wide, it drops
+  its copper, then its silver. The purchase box always shows the full price.
+- **Row tooltip:** the item, with the worn item it replaces beside it (the alt's item when
+  the list is for an alt). Notes say what the player is short of: gold, level and so on.
+- **Status line:** what the scan is doing and how far along it is, or why the list is short
+  (left out by a filter, or not yet loaded).
+- **A settings button** on the tab opens the settings page (section 12).
+
+---
+
+## 6. Filters
+
+One Filters dropdown with tick boxes, on each tab. The menu stays open while you tick. The
+names of the active filters are listed beside the field, so it's clear why the list looks the
+way it does.
+
+**Upgrades, the buyer's** (account settings):
+- Only what I can afford
+- Top N per slot (N can be typed). Always keeps the best upgrade and the best value.
+- Hide worse deals: a row stays only if its net cost per point is lower than that of
+  everything stronger
+
+**Upgrades, the character's** (saved on that character's card, so they follow the character
+whoever is shopping for it):
+- Buyout up to (a sum)
+- Best armor type for the class: the heaviest armor it has learned
+- Upgrade at least N %
+- Gear at most N levels below its own
+- Weapons:
+  - how the hands are filled (TWO / ONE / ANY)
+  - which weapon kinds to offer, saved per scale
+
+  A rogue on a Combat scale wants swords; the same rogue on a Subtlety scale wants daggers.
+
+**Consumables** (account settings):
+- Only what I can afford
+- Best for me: one row per kind, its best, and nothing of no use
+- Everything I can use: also lists what has no score (food, restoring potions, bandages,
+  what the data doesn't know)
+
+**Number fields in the menu:** typing a number ticks the box. Unticking keeps the number,
+dimmed.
+
+---
+
+## 7. Consumables
+
+**The scan:** one browse of the whole Consumables category. Each row is kept if the
+character can use it (no red line, or for an alt nothing its card falls short of) and its
+tooltip has a "Use:" line. There is no verify step: consumables are sold by the piece out of
+one pile, so the browse row's lowest price is the price of one piece.
+
+**What one is worth:** generated data (`ConsumableData.lua`) says, per item, what its effect
+adds (stats, scored with Pawn as in section 2) and what it restores (health, mana). Mana is no
+use to a character without mana. One the data says nothing about is listed without a score.
+
+**Kinds:** two consumables are of one kind when their effect text is the same but for the
+numbers ("Restores 70 to 90 health." and "Restores 700 to 900 health."). Food whose bonus is
+worth nothing to the character counts as plain food, all in one kind, so a warrior isn't shown
+the best Intellect meal, the best Spirit meal and so on. Within a kind the best is the highest
+score; without a score, the higher level asked for; then the bigger number in the text
+(bandages ask for a skill, not a level).
+
+**The list:** one block per subcategory (the game's own names: Potions, Elixirs, Flasks, Food
+& Drink, Bandages, Scrolls, then what goes on gear). Subcategories with something that has a
+score come first. Within one: what has a score, highest first; then what restores, health
+before mana; then what the data doesn't know, highest level first; then what is of no use
+(only with "Everything I can use"). The order doesn't depend on stock, so it stays put from
+scan to scan. Columns:
+
+| Item | Effect | Score | Price each | In stock | Buy |
+|---|---|---|---|---|---|
+
+Consumables have no net cost: they are used up, not sold back.
+
+**Buying** goes in four steps, as on the game's Buy tab. Each is called straight from a click,
+because the game only takes these requests from one:
+1. **lookup:** a commodity search reads who sells how many at what price
+2. **choose:** the player says how many (a stack, or what's left)
+3. **quote:** the server names the price of exactly that many (`StartCommoditiesPurchase`)
+4. **confirm:** the player agrees (`ConfirmCommoditiesPurchase`), or it's cancelled
+
+Consumables that don't stack are separate auctions and are bought like gear.
+
+**The data** comes from a script (`tools/make-consumable-data.py`) that reads the game's
+tables from wago.tools for the current Forever build. It is run again when the game gets
+new consumables. Which tables hold the effects is confirmed when the script is written.
+
+---
+
+## 8. Best set for a budget
+
+A strip under the Upgrades list:
+
+**[✓] Best set for [ 50 ]g [ 00 ]s  Net cost of [ 10 ]g [ 00 ]s** … *summary*
+
+The strip finds the set of offers that, bought together, adds the most points for no more than
+the budget, and for no more than the net-cost limit when one is given. A set never holds more
+of a kind than can be worn at once.
+
+- **Exact, not greedy.** For each kind of item, every way to wear its offers is tried (one,
+  or two for rings and trinkets) on a copy of the gear, using the rules from section 3. The
+  kinds are then combined one after another, dropping any combination that costs more and
+  gives no more.
+  - **Without a net limit,** that leaves a "ladder" sorted by cost. It is built once for all
+    the gold you have, so a different budget just picks another rung.
+  - **With a net limit,** it becomes a front over three things: buyout, net cost and gain. No
+    thinning, so the result is always the best set. (Expected cost: a stall of up to
+    ~0.3 s for 3 000 offers, up to ~2.7 s for loose limits on huge auction houses.)
+- **Pruning:** an offer is dropped up front when, for each slot the kind has room for,
+  another offer is at least as strong and costs no more, both now and in the end with a net
+  limit.
+- **Empty budget fields** mean all the gold you have. Empty net fields mean no limit. A net
+  limit at or above the budget does nothing (net cost is never more than the buyout) and is
+  shown dimmed.
+- **Typing waits for a pause** (0.4 s) before the set is rebuilt with a net limit. Leaving
+  the field applies it at once.
+- **Buying** lowers the budget by the buyout and the net limit by the net cost.
+- **While the set is shown,** the list holds only the set, and the price filters and Top N
+  are greyed out. The character's own filters (armor, weapons and so on) still apply.
+
+---
+
+## 9. Buying gear
+
+- A confirmation box shows the item, the buyout, the net cost, and the old price above it if
+  it changed. Buyout only, no bidding (`PlaceBid` with the buyout, from a click).
+- The price is looked up again just before buying, and again after, because more copies may
+  be for sale at a higher price.
+- The purchase is written down as *bought* (section 10).
+
+---
+
+## 10. Other characters and the mail helper
+
+- **Character cards:** every character is written down on a "card" (account-wide saved data)
+  while it's being played. The game only reports on the logged-in character, so an alt has to
+  be logged in once before lists can be made for it.
+  - **On the card:** level, class, race, whether it has mana, dual wield, its gear links
+    (slots 1–18), the weapon and armor kinds it has learned, the chosen Pawn scale, and its
+    filters from section 6.
+- **Lists for an alt:** the scale field also lists other characters, and picking one makes
+  the lists for that character. Characters are named by full name ("First Surname"). Forever
+  has no realms.
+- **Forgetting a character:** on the settings page.
+- **Bought:** one account-wide record of gear bought here and not yet worn, each entry saying
+  which character it is for. It is what section 3 counts as worn, and what the mail helper
+  sends. An entry is cleared when that character wears the item, or when the item is clearly
+  gone: not in that character's bags, bank or mail once the game has listed them. Only gear
+  is recorded. Consumables stack with what the player already has, and a stack can't be split
+  into "bought for the other one" and "mine".
+- **The mail helper:** at a mailbox, a strip with one button per alt that has bought items in
+  your bags. A button opens Send Mail, fills in the name and a subject and attaches the items
+  the way a right-click does. You still press Send yourself. An entry sent in a letter, by the
+  button or by hand, is marked as on its way to that character.
+
+---
+
+## 11. Bag arrows
+
+- **The rule is Pawn's:** `PawnShouldItemLinkHaveUpgradeArrow`, the same judgement as the
+  upgrade % in Pawn's tooltip, so an arrow always agrees with what hovering the item says.
+  Pawn's own arrow doesn't reach this game's bags; ours does.
+  - **Green:** an upgrade, and nothing in its tooltip is red: it can be put on now.
+  - **Grey:** an upgrade whose only red line is the level: one to keep for later.
+  - Anything else red (class, skill, reputation, armor not learned): no arrow.
+- **The game's bags and bank:** the arrow is the game's own upgrade-arrow art, drawn on a
+  texture of our own in the place the slot has for it, so an addon that hides the game's
+  arrow doesn't take ours with it.
+- **EllesmereUI Bags:** it hides the game's bag windows and draws its own. Its slots get the
+  same arrow through its hook for other addons (`EUI_Bags:RegisterItemOverlayIcon(name, func)`;
+  the arrow goes on `button._textOverlay`). We never ask it to redraw, because its redraw
+  re-sorts the bags. Instead we keep what each slot was last drawn with and repaint our own
+  arrows when the answers change.
+- **When answers change:** gear, level, skills or Pawn scales, once per burst. Items the
+  client hasn't loaded yet are retried a few times.
+- **Off switch** on the settings page.
+
+---
+
+## 12. Look, settings page, saved data
+
+- **Look:** its own style, a dark plate with a fine gold edge, gold capitals for headings,
+  and gold-rimmed buttons. The frames are nine-sliced textures drawn by a script
+  (`tools/make-textures.py`). The tabs sit inside the auction house window (800×538) and are
+  added with LibAHTab (MIT, bundled unmodified, already handles Forever's client).
+- **Settings page:** opened from the button on the Upgrades tab, and listed in the game's
+  own AddOns settings. It holds the characters on the account, each with a Forget button,
+  and the bag-arrow switch. Everything else lives on the tabs (filters, scale).
+- **Two save files:** account settings and cards in `AuctionArmoryDB`, the per-character
+  rest (scan statistics) in `AuctionArmoryCharDB`.
+- **Debounced events:** gear, bags and skills fire in bursts, so the work runs once after the
+  burst. Every event handler runs isolated, so an error in one doesn't stop the others.
+- **Money and numbers:**
+  - Money is written the game's way, with coin icons and no zero parts.
+  - Small gains keep about two significant digits ("+0.048", not "+0").
+- **English only.** Text is written where it is used; there is no strings table. Where the
+  game has its own word (slot names, subcategory names, stat names), that is used.
+- **Lua 5.1 limit:** a chunk can have at most 200 local variables, and one big UI file
+  reaches that quickly. Files stay small with one job each, so this never comes close.
+
+---
+
+## 13. Files
+
+Load order is the TOC order. Sizes are rough guesses, to show which files are small enough
+to keep everything inline.
+
+| File | Owns | Game calls? | ~Lines |
+|---|---|---|---|
+| `Libs/LibStub`, `Libs/LibAHTab` | third-party, unmodified | | |
+| `Core.lua` | namespace, saved-data defaults, isolated event dispatch, messages between files, debounce, item-load waiting, number text | yes | 200 |
+| `Pawn.lua` | everything that touches Pawn: guarded wrapper, scales per character, item value, stat-set value and its name table, weapon options, change watcher, tooltip muting | yes | 350 |
+| `Roster.lua` | character cards: writing the played one, reading any, forgetting, whom the lists are for | yes | 300 |
+| `Bought.lua` | the bought-not-worn record: add, mark sent, clear | yes | 120 |
+| `Usable.lua` | reading an item's tooltip lines: now / later (level only) / untrained / no, for the played character or a card | yes | 150 |
+| `Gear.lua` | the gear snapshot: worn items (plus bought ones) scored on a scale, for the played character or a card | yes | 150 |
+| `Compare.lua` | slot groups, hand rules, unique-equipped, gain and noise floor | no | 250 |
+| `Queue.lua` | the one auction-house request queue: turns, throttle, timeouts, retries | yes | 150 |
+| `Scan.lua` | gear scan steps 1–2, candidates, slow-loading rows, scan statistics | yes | 500 |
+| `Prices.lua` | gear scan step 3, skip rules, late lookups, lookups before and after a purchase | yes | 400 |
+| `Results.lua` | offers into rows: net cost, per point, picks, Top N, hide worse deals, character filters, the "left out" summary | no | 300 |
+| `Plan.lua` | best set: ladder, 3-D front, pruning, choosing a rung | no | 350 |
+| `ConsumableData.lua` | generated, not written by hand | no | data |
+| `ConsumableScan.lua` | consumables browse and the can-use check | yes | 200 |
+| `Consumables.lua` | kinds, values, order, best per kind, rows | no | 250 |
+| `Buy.lua` | gear purchase, the four consumable steps | yes | 250 |
+| `Bags.lua` | arrow rule and the game's bag and bank buttons | yes | 200 |
+| `BagsEllesmere.lua` | the EllesmereUI Bags hook only | yes | 120 |
+| `Mail.lua` | the mailbox strip, filling a letter, noticing what was sent | yes | 300 |
+| `Widgets.lua` | the look and the parts: nine-slice frames, text, buttons, tick boxes, money fields, meter bar, list rows, money text with fitting | yes | 450 |
+| `Filters.lua` | the Filters dropdown and its menu, for both tabs | yes | 450 |
+| `UpgradesTab.lua` | the Upgrades tab: list, row tooltip, status line, scale field, scan and settings buttons | yes | 600 |
+| `BudgetStrip.lua` | the strip under the Upgrades list | yes | 250 |
+| `ConsumablesTab.lua` | the Consumables tab | yes | 400 |
+| `BuyBox.lua` | the confirmation box, gear and consumables | yes | 200 |
+| `Settings.lua` | the settings page and its entry in the game's AddOns settings | yes | 200 |
+
+Outside the TOC, in the same folder:
+- `tools/test.lua`: offline tests of the files with no game calls (Compare, Results, Plan,
+  Consumables), run with `lua5.1`. Plan is checked against brute force.
+- `tools/make-consumable-data.py`, `tools/make-textures.py`
+- `NOTES.md`: how to maintain it (regenerating data, re-running tests after a Pawn update).
+
+---
+
+## 14. Shared pieces
+
+A piece is shared, and gets a function of its own that other files call, only when at least
+two files need it. Everything else stays inline in the one file that uses it (section 15).
+
+| Shared piece | Lives in | Used by |
+|---|---|---|
+| Event dispatch, messages | Core | nearly every file |
+| Debounce (run once after a burst) | Core | Roster, Gear, Bags, Pawn change watcher, BudgetStrip typing |
+| Waiting for the client to load an item | Core | Scan, ConsumableScan, Gear, Bags |
+| Number text (two significant digits) | Core | UpgradesTab, ConsumablesTab, BudgetStrip |
+| Pawn wrapper | Pawn | Gear, Scan, Consumables, Bags, Roster, UpgradesTab, Settings |
+| Character cards | Roster | Gear, Usable, Filters, Mail, Bought, UpgradesTab, Settings |
+| Bought record | Bought | Gear, Buy, Mail |
+| Tooltip-line reading | Usable | Scan, Prices, ConsumableScan, Bags |
+| Gear snapshot | Gear | Scan, Results, Plan, UpgradesTab (row tooltip) |
+| Where an item goes, and its gain | Compare | Scan, Results, Plan |
+| Net cost | Results | Results, Plan, Prices, BuyBox, BudgetStrip |
+| Request queue | Queue | Scan, Prices, ConsumableScan, Buy |
+| UI parts, money text | Widgets | UpgradesTab, ConsumablesTab, BudgetStrip, BuyBox, Filters, Mail, Settings |
+| Filters menu | Filters | UpgradesTab, ConsumablesTab |
+| Confirmation box | BuyBox | UpgradesTab, ConsumablesTab |
+
+---
+
+## 15. Kept inside one file
+
+These have one user, so they get no helper of their own and nothing is prepared for a
+second user:
+
+- browse paging and row bookkeeping (Scan)
+- the skip rules (Prices)
+- the ladder, the front and pruning (Plan)
+- effect-text kinds and their order (Consumables)
+- the four commodity steps (Buy)
+- matching sent letters to bought entries (Mail)
+- the EllesmereUI hook and its repaint bookkeeping (BagsEllesmere)
+- muting Pawn's tooltip lines (Pawn, called only by UpgradesTab's row tooltip)
+- price fitting (Widgets' money text)
+- scan statistics (Scan)
+
+Not built at all, because nothing needs it: a strings table, a slash command, saved-data
+migrations (this is version 1), a general interface for bag addons, thinning of the best-set
+search, importing another addon's saved data.
+
+---
+
+## 16. Open
+
+1. **Settings page form:** a page inside the game's own Settings window (AddOns list), which
+   the tab's button opens, or a window of our own in the addon's gold look?
