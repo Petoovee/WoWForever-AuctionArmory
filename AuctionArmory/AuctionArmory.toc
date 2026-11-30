@@ -23,6 +23,7 @@ Compare.lua
 Queue.lua
 Scan.lua
 Prices.lua
+Crafts.lua
 Results.lua
 Plan.lua
 ConsumableData.lua
@@ -38,4 +39,5 @@ UpgradesTab.lua
 BudgetStrip.lua
 ConsumablesTab.lua
 BuyBox.lua
+CraftBox.lua
 Settings.lua

@@ -46,6 +46,13 @@ local REASONS = {
 	worse = "worse deals", top = "Top N",
 }
 
+-- Why crafts that would be upgrades are left out (Crafts).
+local CRAFT_REASONS = {
+	{ "price", "no price for a material or the recipe" },
+	{ "skill", "the recipe needs more skill" },
+	{ "recipe", "recipe not learned" },
+}
+
 local frame, list, statusText, scaleField, filterField, activeText, scanButton
 local view, current = nil, {}   -- current: card, scale, snap
 local shownOnce = false
@@ -66,6 +73,7 @@ local function RowTooltip(rowFrame)
 	local card = current.card
 	GameTooltip:SetOwner(rowFrame, "ANCHOR_RIGHT")
 	Muted(card, function() GameTooltip:SetHyperlink(o.link) end)
+	if o.craft then ns.CraftBox.AddCost(GameTooltip, o.craft) end
 	GameTooltip:Show()
 
 	-- The worn item it replaces beside it (the alt's item when the list is for an alt).
@@ -107,7 +115,11 @@ local function MakeRow(row)
 		elseif col.key == "buy" then
 			row.buy = W.Button(row, "Buy", col.width - 6, 18, function(self)
 				local r = self:GetParent().line and self:GetParent().line.row
-				if r then ns.BuyBox.Gear(r, current.card) end
+				if r and r.offer.craft then
+					ns.CraftBox.Open(r, current.card)
+				elseif r then
+					ns.BuyBox.Gear(r, current.card)
+				end
 			end)
 			row.buy:SetPoint("LEFT", x + 2, 0)
 		else
@@ -160,6 +172,9 @@ local function FillRow(row, line)
 		local hand = r.slot == ns.Compare.OFFHAND and (o.equipLoc == "INVTYPE_WEAPON") and " → off hand" or ""
 		text = text .. " |cff8c8780" .. held .. hand .. "|r"
 	end
+	if o.craft then
+		text = text .. " |cff8c8780" .. (o.craft.profession or "Crafted") .. (o.craft.recipe and " + recipe" or "") .. "|r"
+	end
 	cells.item:SetText(text)
 	local pick = r.pick and PICKS[r.pick]
 	cells.pick:SetText(pick and pick[1] or "")
@@ -173,7 +188,14 @@ local function FillRow(row, line)
 	W.SetColor(cells.per, priceColor)
 	W.FitMoney(cells.per, r.perPoint, COLUMNS[6].width - 8)
 	row.buy:Show()
-	row.buy:SetEnabled(not o.gone and (o.buyout or 0) <= GetMoney() and not ns.Buy.Busy())
+	if o.craft then
+		-- The materials box: they are bought one at a time, so the whole cost needn't be there.
+		row.buy:SetLabel("Craft")
+		row.buy:SetEnabled(not ns.Buy.Busy())
+	else
+		row.buy:SetLabel("Buy")
+		row.buy:SetEnabled(not o.gone and (o.buyout or 0) <= GetMoney() and not ns.Buy.Busy())
+	end
 end
 
 ---------------------------------------------------------------------------------------------
@@ -198,6 +220,13 @@ local function Summary()
 		if k and k > 0 then out[#out + 1] = REASONS[reason] .. " " .. k end
 	end
 	if #out > 0 then parts[#parts + 1] = "Left out: " .. table.concat(out, ", ") .. "." end
+	local crafts = {}
+	local craftsOut = ns.Crafts.LeftOut()
+	for _, reason in ipairs(CRAFT_REASONS) do
+		local k = craftsOut[reason[1]]
+		if k and k > 0 then crafts[#crafts + 1] = reason[2] .. " " .. k end
+	end
+	if #crafts > 0 then parts[#parts + 1] = "Crafts left out: " .. table.concat(crafts, ", ") .. "." end
 	return table.concat(parts, " ")
 end
 
@@ -210,7 +239,7 @@ local function Status()
 	elseif not current.scale then
 		text = ns.Scorer.Label() .. " has no scale for " .. (card and card.key or "this character") .. "."
 	else
-		text = ns.Scan.Status() or ns.Prices.Status()
+		text = ns.Scan.Status() or ns.Crafts.Status() or ns.Prices.Status()
 		if text then color = "amber" end
 		if not text then
 			if not ns.Scan.HasResults() then
@@ -438,7 +467,8 @@ ns.On("AUCTION_HOUSE_SHOW", function()
 end)
 
 for _, message in ipairs({ "OFFERS_CHANGED", "FILTERS_CHANGED", "GEAR_CHANGED", "TARGET_CHANGED",
-	"SCALES_CHANGED", "SCORER_READY", "SCORER_CHANGED", "CARDS_CHANGED", "BUDGET_CHANGED", "PURCHASED" }) do
+	"SCALES_CHANGED", "SCORER_READY", "SCORER_CHANGED", "CARDS_CHANGED", "BUDGET_CHANGED", "PURCHASED",
+	"CRAFTS_CHANGED" }) do
 	ns.Listen(message, function() T.Rebuild() end)
 end
 ns.Listen("SCAN_CHANGED", function()

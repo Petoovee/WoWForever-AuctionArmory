@@ -4,7 +4,7 @@ How to keep the addon working. What it does and why is in `DESIGN.md`.
 
 ## License
 
-AuctionArmory and AuctionArmory_Pawn are free software under the GNU Lesser General Public
+AuctionArmory, AuctionArmory_Pawn and AuctionArmory_Professions are free software under the GNU Lesser General Public
 License, version 3 or (at your option) any later version. The LGPL is a set of extra
 permissions on top of the GPL, so both texts ship together: `COPYING.LESSER` (the LGPL) and
 `COPYING` (the GPL), at the top of the repository and in each addon folder, so a release zip
@@ -29,21 +29,25 @@ game's AddOns folder:
 ADDONS="/games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns"
 ln -s ~/src/AuctionArmory/AuctionArmory      "$ADDONS/AuctionArmory"
 ln -s ~/src/AuctionArmory/AuctionArmory_Pawn "$ADDONS/AuctionArmory_Pawn"
+ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Professions"
 ```
 
 - `AuctionArmory/`: the addon
 - `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below)
+- `AuctionArmory_Professions/`: the crafter: bind-on-pickup gear the professions make (see
+  "Crafts" below). It depends on AuctionArmory only and loads with it.
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
 
-A release is a zip of the two addon folders side by side.
+A release is a zip of the three addon folders side by side.
 
 ## Checks to run after any change
 
 From the repository's top folder:
 
 ```sh
-lua5.1 tools/test.lua     # offline tests: Compare, Results, Plan (against brute force), Consumables
-lua5.1 tools/smoke.lua    # loads every TOC file against a stand-in game and drives the main flows
+lua5.1 tools/test.lua         # offline tests: Compare, Results, Plan (against brute force), Consumables
+lua5.1 tools/test-crafts.lua  # offline tests: crafting costs, and the generated craft data
+lua5.1 tools/smoke.lua        # loads every TOC file against a stand-in game and drives the main flows
 ```
 
 `tools/smoke.lua` only catches load errors, typos and broken wiring. It proves nothing about the
@@ -65,6 +69,34 @@ When it loads it calls `AuctionArmory.RegisterScorer(scorer)`, then
 weights change. What the scorer table holds is listed at the top of `AuctionArmory/Scorer.lua`;
 `AuctionArmory_Pawn/Pawn.lua` is a complete example. The scorer to load is picked on the
 settings page (saved as `AuctionArmoryDB.scorer`); a switch takes a reload.
+
+## Crafts
+
+AuctionArmory_Professions hands itself over with `AuctionArmory.RegisterCrafter(crafter)` and
+calls `AuctionArmory.CraftsChanged()` when what a character knows, or a vendor price, changed.
+What the crafter table holds is listed at the top of `AuctionArmory/Crafts.lua`. Its saved
+data, `AuctionArmory_ProfessionsDB`, keeps per character key its professions (`ranks`, -1 when
+the rank isn't known), the recipe spells it knows (`known`) and those the profession window
+listed (`window`), and account-wide the vendor prices seen at merchants (`vendor`).
+
+The vendor reagents that are never looked for on the auction house are the `VENDOR` list in
+`tools/make-craft-data.py`. A reagent a vendor sells without limit, seen at a merchant in the
+game, is added to that in the saved data.
+
+## Regenerating the craft data
+
+When the game gets new recipes:
+
+```sh
+python3 tools/make-craft-data.py               # the latest Forever build on wago.tools
+python3 tools/make-craft-data.py --build 1.60.1.71139
+```
+
+It downloads eight tables from wago.tools (product `wowf`) and rewrites
+`AuctionArmory_Professions/CraftData.lua`. Build 1.60.1.71139 gives 377 pieces of
+bind-on-pickup gear (369 with a recipe item; the rest come from a trainer or a quest), 81
+materials that can be made, and 33 vendor reagents. The skill a recipe asks for is the recipe
+item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in this build.
 
 ## After a Pawn update
 
@@ -156,10 +188,20 @@ The code checks these, and falls back where it can, but nobody has watched them 
   bank's `BankFrameItem` buttons.
 - The mail recipient format, `First` + `CHARACTERNAME_SURNAME_SEPARATOR` + `Surname`.
 - The talent-tree reading through `C_Traits` groups.
+- Crafts: `IsPlayerSpell(spell)` answering for a known recipe spell. If it doesn't, the
+  recipes come only from the profession window (`C_TradeSkillUI.GetAllRecipeIDs`, or the
+  older `GetTradeSkillRecipeLink` / `GetTradeSkillItemLink`), so open each profession once.
+- Crafts: the profession ranks from `GetProfessions` / `GetProfessionInfo`, else
+  `GetSkillLineInfo` matched by the profession's English name.
+- Crafts: vendor prices from `C_MerchantFrame.GetItemInfo`, else `GetMerchantItemInfo`.
+- Crafts: one browse with several item classes in `itemClassFilters`, and its `minPrice` being
+  the price of one for materials sold in stacks.
+- Crafts: `C_AuctionHouse.MakeItemKey` for a material's search when it is bought from the
+  materials box.
 
 ## Files outside the addons
 
-- `tools/test.lua`, `tools/test-consumables.lua`: offline tests
+- `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`: offline tests
 - `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does)
-- `tools/make-consumable-data.py`, `tools/make-textures.py`: generators
+- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-textures.py`: generators
 - `.luarc.json`: tells the editor's Lua server this is Lua 5.1 with WoW globals

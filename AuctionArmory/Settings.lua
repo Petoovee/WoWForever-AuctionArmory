@@ -84,6 +84,7 @@ local function Refresh()
 			r.forget = W.Button(r, "Forget", 80, 20, function(self)
 				local key = self:GetParent().key
 				ns.Bought.ForgetCharacter(key)
+				ns.Crafts.Forget(key)
 				ns.Roster.Forget(key)
 				Refresh()
 			end)

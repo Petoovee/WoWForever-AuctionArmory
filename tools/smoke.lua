@@ -1,6 +1,6 @@
 -- AuctionArmory smoke test: loads every file of the TOC, in order, against a small stand-in
 -- for the game, and drives login, a gear scan, price checks, a purchase, the best set,
--- consumables and the mail helper. It catches load errors, typos and broken wiring; it
+-- crafts (AuctionArmory_Professions), consumables and the mail helper. It catches load errors, typos and broken wiring; it
 -- proves nothing about the real client. Run from the repository's top folder:
 --   lua5.1 tools/smoke.lua
 
@@ -218,7 +218,14 @@ function _G.UnitRace() return "Troll", "Troll" end
 function _G.UnitLevel() return 30 end
 function _G.UnitPowerMax() return 1000 end
 function _G.CanDualWield() return false end
-function _G.IsPlayerSpell(id) return id == 9078 or id == 9077 or id == 9116 or id == 198 or id == 227 or id == 1180 end
+-- Armor and weapon skills, and two Tailoring recipes: Silk Hood and Bolt of Silk Cloth.
+function _G.IsPlayerSpell(id) return id == 9078 or id == 9077 or id == 9116 or id == 198 or id == 227 or id == 1180
+	or id == 5001 or id == 5002 end
+function _G.GetNumSkillLines() return 2 end
+function _G.GetSkillLineInfo(i)
+	if i == 1 then return "Professions", true end
+	return "Tailoring", false, nil, 100
+end
 function _G.GetRealmName() return "" end
 
 -- Items: id -> { name, equipLoc, class, sub, req, sell, score, stack }
@@ -237,6 +244,14 @@ local ITEMS = {
 	[200] = { "Elixir of Agility", nil, 0, 2, 20, 10, nil, 20 },
 	[201] = { "Healing Potion", nil, 0, 1, 15, 10, nil, 20 },
 	[202] = { "Mystery Draught", nil, 0, 1, 10, 10, nil, 20 },
+	-- Crafts (made-up CraftData below) and their materials.
+	[300] = { "Silk Hood", "INVTYPE_HEAD", 4, 1, 26, 200, 35 },
+	[301] = { "Moon Robe", "INVTYPE_CHEST", 4, 1, 25, 100, 20 },
+	[302] = { "Star Belt", "INVTYPE_WAIST", 4, 1, 25, 100, 12 },
+	[310] = { "Bolt of Silk Cloth", nil, 7, 5, 1, 10, nil, 20 },
+	[311] = { "Silk Cloth", nil, 7, 5, 1, 10, nil, 20 },
+	[320] = { "Pattern: Star Belt", nil, 9, 2, 1, 10, nil },
+	[2321] = { "Fine Thread", nil, 7, 5, 1, 10, nil, 20 },
 }
 -- Plenty of gear above the character's level, as on a real auction house.
 for i = 1, 300 do
@@ -324,6 +339,7 @@ local OWN_ITEM = 111   -- one of the Nice Ring auctions is ours
 local AUCTIONS = {   -- id -> { buyouts }
 	[101] = { 2000, 2500 }, [102] = { 9000 }, [103] = { 100 }, [111] = { 1500 }, [112] = { 30000 },
 	[121] = { 4000 }, [122] = { 3000 }, [130] = { 100 }, [110] = { 10 },
+	[311] = { 150 }, [320] = { 700 },
 }
 for i = 1, 300 do AUCTIONS[1000 + i] = { 500 + i } end
 local nextAuction = 1
@@ -337,6 +353,7 @@ for id, list in pairs(AUCTIONS) do
 end
 local lastSearch
 local allRows, shown = {}, 0
+local gearRows = {}   -- the last gear browse's rows (a materials browse comes after it)
 local PAGE = 50
 local sampleAsked = {}
 _G.SHUFFLE = false
@@ -374,6 +391,7 @@ _G.C_AuctionHouse = {
 				allRows[i], allRows[j] = allRows[j], allRows[i]
 			end
 		end
+		if q.itemClassFilters[1].classID == 2 or q.itemClassFilters[1].classID == 4 then gearRows = allRows end
 		shown = math.min(PAGE, #allRows)
 		for i = 1, shown do browse[i] = allRows[i] end
 		C_Timer.After(0.1, function() Fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end)
@@ -427,21 +445,41 @@ _G.C_AuctionHouse = {
 -- Load the TOC
 ---------------------------------------------------------------------------------------------
 
--- Loads an addon's files in TOC order, each with the addon's own namespace.
-local function LoadTOC(addon)
+-- Loads an addon's files in TOC order, each with the addon's own namespace. `instead`
+-- replaces a file by a function of the namespace (made-up data).
+local function LoadTOC(addon, instead)
 	local ns = {}
 	for line in io.lines(addon .. "/" .. addon .. ".toc") do
 		if not line:match("^##") and line:match("%.lua%s*$") then
 			local path = line:gsub("\\", "/"):gsub("%s+$", "")
-			local chunk = assert(loadfile(addon .. "/" .. path))
-			chunk(addon, ns)
+			if instead and instead[path] then
+				instead[path](ns)
+			else
+				local chunk = assert(loadfile(addon .. "/" .. path))
+				chunk(addon, ns)
+			end
 		end
 	end
 	return ns
 end
 
+-- AuctionArmory_Professions with made-up data: Silk Hood (known; 2 Bolt of Silk Cloth, made
+-- from 4 Silk Cloth each, and 3 Fine Thread from a vendor), Moon Robe (a BoP recipe not
+-- known), Star Belt (a BoE recipe on the auction house; 1 bolt).
+local CRAFT_DATA = {
+	P = { [197] = "Tailoring" },
+	G = { [300] = true, [301] = true, [302] = true },
+	W = {
+		[300] = { { s = 5001, p = 197, r = { 310, 2, 2321, 3 } } },
+		[301] = { { s = 5003, p = 197, i = 330, k = 1, b = 1, r = { 310, 3 } } },
+		[302] = { { s = 5004, p = 197, i = 320, k = 50, r = { 310, 1 } } },
+		[310] = { { s = 5002, p = 197, r = { 311, 4 } } },
+	},
+	V = { [2321] = 100 },
+}
+
 -- The scorer addon is installed but loads only on demand, when AuctionArmory asks.
-local ADDONS = { "AuctionArmory", "AuctionArmory_Pawn" }
+local ADDONS = { "AuctionArmory", "AuctionArmory_Pawn", "AuctionArmory_Professions" }
 local META = { AuctionArmory_Pawn = { ["X-AuctionArmory-Scorer"] = "Pawn" } }
 local demanded = {}
 _G.C_AddOns = {
@@ -456,12 +494,15 @@ _G.C_AddOns = {
 }
 
 local ns = LoadTOC("AuctionArmory")
+-- It depends on AuctionArmory and loads right after it.
+local pns = LoadTOC("AuctionArmory_Professions", { ["CraftData.lua"] = function(n) n.Data = CRAFT_DATA end })
 
 local function Check(cond, what)
 	if cond then print("ok   " .. what) else print("FAIL " .. what); errors[#errors + 1] = what end
 end
 
 Fire("ADDON_LOADED", "AuctionArmory")
+Fire("ADDON_LOADED", "AuctionArmory_Professions")
 Fire("PLAYER_LOGIN")
 Run(2)
 Check(#demanded == 1 and demanded[1] == "AuctionArmory_Pawn", "scorer loaded on demand at login")
@@ -487,10 +528,10 @@ local searched = {}
 for _, id in ipairs(searches) do searched[id] = true end
 Check(searched[OWN_ITEM] and not searched[101], "only the row with our own auction was looked up")
 local st = ns.Scan.Stats()
-Check(st.early == true and st.browsed < #allRows, ("browse stopped early (%d of %d rows)"):format(st.browsed or 0, #allRows))
+Check(st.early == true and st.browsed < #gearRows, ("browse stopped early (%d of %d rows)"):format(st.browsed or 0, #gearRows))
 Check(not sampleAsked[130], "above-level row dropped before its sample link")
 local platesSent = false
-for _, r in ipairs(allRows) do if r.itemKey.itemID == 103 then platesSent = true end end
+for _, r in ipairs(gearRows) do if r.itemKey.itemID == 103 then platesSent = true end end
 Check(not platesSent, "plate not asked for")
 
 -- The list shows rows; only what it shows was looked up.
@@ -508,7 +549,44 @@ for _, f in ipairs(frames) do
 end
 Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options untouched")
 
--- Hide worse deals and Top 1.
+-- Crafts: the materials were priced after the gear browse.
+Check(AuctionArmory_ProfessionsDB.chars["Oxxy Mendhand"].ranks[197] == 100, "tailoring 100 written down")
+Check(not ns.Crafts.Running() and ns.Crafts.Status() == nil, "materials priced")
+local hood, belt
+for _, o in ipairs(ns.Scan.Offers() or {}) do
+	if o.id == "craft:300" then hood = o end
+	if o.id == "craft:302" then belt = o end
+end
+Check(hood and hood.buyout == 2 * 4 * 150 + 3 * 100, "Silk Hood offered at its materials: " .. tostring(hood and hood.buyout))
+Check(hood and hood.craft.make[1] and hood.craft.make[1].itemID == 310, "bolts are made from silk first")
+Check(belt and belt.buyout == 700 + 4 * 150 and belt.craft.recipe.itemID == 320, "Star Belt with its recipe from the auction house")
+Check((ns.Crafts.LeftOut().recipe or 0) == 1, "Moon Robe counted: recipe not learned")
+-- The stand-in list shows one row at a time: scroll to the first craft.
+local craftRow
+for _, f in ipairs(frames) do
+	if rawget(f, "lines") and rawget(f, "rowHeight") == 20 and f.Refresh then
+		for i, line in ipairs(f.lines) do
+			if line.row and line.row.offer.craft then
+				f.offset = i - 1
+				f:Refresh()
+				craftRow = f.rows[1]
+				break
+			end
+		end
+	end
+end
+Check(craftRow and craftRow.buy.label.text == "Craft", "a craft row has a Craft button")
+if craftRow then
+	craftRow.scripts.OnEnter(craftRow)
+	craftRow.buy:Click()
+end
+local silkLine
+for _, f in ipairs(frames) do
+	if rawget(f, "part") and f.part.itemID == 311 and f:IsShown() then silkLine = f end
+end
+Check(silkLine and silkLine.part.count == 8, "materials box: 8 silk cloth")
+
+
 ns.db.upgrades.topOn, ns.db.upgrades.topN = true, 1
 ns.Send("FILTERS_CHANGED")
 Run(1)
@@ -547,6 +625,8 @@ for _, f in ipairs(frames) do
 end
 Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options restored after an alt tooltip")
 Check(ns.Scan.Stats().rescore == true, "same-class same-level alt only rescores")
+local altCrafts = ns.Crafts.Offers(ns.Roster.Get("Oxxy Lightgiver"), "\"Classic\":SHAMAN2")
+Check(#altCrafts == 0, "an alt with no professions written down crafts nothing")
 -- A lower floor than the scan's: gear below level 25 was never asked for, so a new scan.
 ns.db.cards["Oxxy Lowfloor"] = { key = "Oxxy Lowfloor", name = "Oxxy", last = "Lowfloor", class = "SHAMAN", classID = 7,
 	level = 25, gear = {}, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
@@ -567,7 +647,7 @@ _G.SHUFFLE = true
 ns.Scan.Start(ns.Roster.Me(), "\"Classic\":SHAMAN2")
 Run(8)
 local st2 = ns.Scan.Stats()
-Check(st2.early == false and st2.browsed == #allRows, ("shuffled order read in full (%d of %d)"):format(st2.browsed or 0, #allRows))
+Check(st2.early == false and st2.browsed == #gearRows, ("shuffled order read in full (%d of %d)"):format(st2.browsed or 0, #gearRows))
 _G.SHUFFLE = false
 
 -- Consumables.
@@ -580,6 +660,30 @@ ns.Send("FILTERS_CHANGED")
 Run(1)
 local elixir
 for _, r in ipairs(rows) do if r.itemID == 200 then elixir = r end end
+-- Buy the silk for the hood: the box starts at what the craft needs, as much as is for sale.
+if silkLine then
+	silkLine.buy:Click()
+	Run(1)
+	Check(box.qty:GetNumberOrNil() == 6, "silk: 6 of the 8 for sale (" .. tostring(box.qty:GetNumberOrNil()) .. ")")
+	box.ok:Click()   -- quote
+	Run(1)
+	box.ok:Click()   -- confirm
+	Run(1)
+	Check(silkLine.part.quantity == 2, "2 silk still to buy")
+	ns.BuyBox.Close()
+	ns.CraftBox.Close()
+end
+
+-- A merchant sells the belt's recipe for less: the belt gets cheaper.
+_G.GetMerchantNumItems = function() return 1 end
+_G.GetMerchantItemID = function() return 320 end
+_G.GetMerchantItemInfo = function() return "Pattern: Star Belt", 0, 500, 1, 1, true, true, false end
+Fire("MERCHANT_SHOW")
+Run(1)
+local belt2
+for _, o in ipairs(ns.Scan.Offers() or {}) do if o.id == "craft:302" then belt2 = o end end
+Check(belt2 and belt2.buyout == 500 + 4 * 150, "recipe bought from the merchant seen: " .. tostring(belt2 and belt2.buyout))
+
 if elixir then
 	ns.BuyBox.Consumable(elixir)
 	Run(1)

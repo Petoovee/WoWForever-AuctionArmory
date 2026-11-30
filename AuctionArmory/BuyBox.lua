@@ -16,6 +16,7 @@ local function Box()
 	box:SetSize(340, 210)
 	box:SetPoint("CENTER", AuctionHouseFrame or UIParent, "CENTER", 0, 20)
 	box:SetFrameStrata("DIALOG")
+	box:SetToplevel(true)
 	box:EnableMouse(true)
 	box:Hide()
 
@@ -193,8 +194,9 @@ end
 ---------------------------------------------------------------------------------------------
 
 -- Opens the box for a consumable row. Called straight from the Buy button's click: the
--- lookup (step 1) goes out from that click.
-function BB.Consumable(row)
+-- lookup (step 1) goes out from that click. `want`: how many to start with (a craft's
+-- materials); 1 when absent.
+function BB.Consumable(row, want)
 	local b = Box()
 	Reset(b)
 	b.title:SetText("BUY")
@@ -206,6 +208,7 @@ function BB.Consumable(row)
 	b.v1:SetText(W.Money(row.minPrice))
 	Status("Looking up who sells how many…")
 	b:Show()
+	b:Raise()
 
 	if not row.stack then
 		-- Separate auctions: bought like gear.
@@ -284,7 +287,7 @@ function BB.Consumable(row)
 			b.qty:SetNumber(n)
 			Estimate(n)
 		end
-		b.SetQty(1)
+		b.SetQty(math.max(1, math.min(want or 1, available)))
 
 		b.ok:SetScript("OnClick", function()
 			local n = b.qty:GetNumberOrNil()

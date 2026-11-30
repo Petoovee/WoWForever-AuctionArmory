@@ -458,6 +458,9 @@ function BrowseDone()
 	st.unknownLevel = run.sorted.unknown > 0 and run.sorted.unknown or nil
 	st.early = st.early or false
 	Score(true)
+	-- The materials of what the character can craft are priced next: a browse replaces the
+	-- one before, so it waits until this one is read.
+	ns.Crafts.Price(run.card)
 end
 
 -- Do the rows read so far cover this character? Not when the browse stopped below its
@@ -480,6 +483,7 @@ function S.Start(card, scale)
 	if not ns.Queue.IsOpen() or not card or not scale or not ns.Scorer.Ready() then return false end
 	ns.Queue.Drop("scan")
 	ns.Queue.Drop("price")
+	ns.Queue.Drop("mats")
 	worker:Hide()
 	local kinds, kindFilters = Kinds(card)
 	run = {
@@ -534,6 +538,8 @@ function S.Rescore(card, scale)
 	SaveStats(run.stats)
 	run.phase = "score"
 	Score(true)
+	-- Another character may craft with materials the last pricing didn't read.
+	if not ns.Crafts.Running() and not ns.Crafts.Covers(card) then ns.Crafts.Price(card) end
 	return true
 end
 
@@ -548,7 +554,15 @@ function S.InvalidateOffers()
 	ns.Send("OFFERS_CHANGED")
 end
 
--- The candidates: offers that can beat the worn gear somewhere. nil before a scan.
+local function BeatsWorn(snap, offer)
+	for _, p in ipairs(Compare.Placements(snap, offer)) do
+		if Compare.IsUpgrade(p) then return true end
+	end
+	return false
+end
+
+-- The candidates: offers that can beat the worn gear somewhere, the auction house's and
+-- what the character can craft (Crafts). nil before a scan.
 function S.Offers()
 	if offers then return offers end
 	if run.phase ~= "done" and run.phase ~= "wait" then return nil end
@@ -557,16 +571,24 @@ function S.Offers()
 	offers = {}
 	for _, id in ipairs(run.order) do
 		local row = run.rows[id]
-		if row.state == "ready" and row.offer and not row.offer.gone then
-			for _, p in ipairs(Compare.Placements(snap, row.offer)) do
-				if Compare.IsUpgrade(p) then
-					offers[#offers + 1] = row.offer
-					break
-				end
-			end
+		if row.state == "ready" and row.offer and not row.offer.gone and BeatsWorn(snap, row.offer) then
+			offers[#offers + 1] = row.offer
 		end
 	end
 	if run.stats and not run.stats.candidates then run.stats.candidates = #offers end
+	-- Crafts that would be upgrades: listed when they can be had, counted when they can't.
+	local crafted, blocked = ns.Crafts.Offers(run.card, run.scale)
+	for _, offer in ipairs(crafted) do
+		if BeatsWorn(snap, offer) then offers[#offers + 1] = offer end
+	end
+	local leftOut = {}
+	for _, offer in ipairs(blocked) do
+		if BeatsWorn(snap, offer) then
+			local why = offer.craft.why or "recipe"
+			leftOut[why] = (leftOut[why] or 0) + 1
+		end
+	end
+	ns.Crafts.SetLeftOut(leftOut)
 	return offers
 end
 

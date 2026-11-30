@@ -2,7 +2,8 @@
 
 AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. It scores gear
 through a scorer addon (AuctionArmory_Pawn, which uses the player's Pawn scales) and shows the
-best buys slot by slot. It can put together the
+best buys slot by slot. With AuctionArmory_Professions it also lists the bind-on-pickup gear
+the character's professions can make, priced by its materials. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
 
 **Status:** built (version 1.0.0). The offline tests and the smoke test pass; it has not been
@@ -10,7 +11,7 @@ tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
 Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn).
 
-Sections 1–12 say what the addon does. Sections 13–15 map it onto files and say which
+Sections 1–12 (and 9a, crafted gear) say what the addon does. Sections 13–15 map it onto files and say which
 pieces are shared and which stay inside one file. Section 16 is what is still open.
 
 ---
@@ -22,6 +23,7 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - the best set for a budget, with a net-cost limit
 - a **Consumables** tab at the auction house
 - scoring through one scorer addon at a time; AuctionArmory_Pawn (Pawn) is the one there is
+- bind-on-pickup gear the character's professions make, through AuctionArmory_Professions
 - lists for the account's other characters
 - a mail helper for gear bought for another character
 - upgrade arrows in the bags, the game's and EllesmereUI Bags'
@@ -35,6 +37,8 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - languages other than English
 - score lines in tooltips around the game (Pawn writes those)
 - bag addons other than EllesmereUI Bags
+- crafted gear that is bind-on-equip: auction-house sellers keep it at the price of its
+  materials, so crafting it saves nothing
 - a catalogue of the auction house's items scored ahead of time (looked at and dropped: it
   only saves the score step, 2–14 s of a 25–75 s scan, and variants "of the Tiger" can only
   be scored from a live auction's link anyway)
@@ -368,6 +372,67 @@ of a kind than can be worn at once.
 
 ---
 
+## 9a. Crafted gear
+
+A priest with Tailoring can make bind-on-pickup gear for itself that no auction house sells.
+AuctionArmory_Professions knows that gear; AuctionArmory lists it on the Upgrades tab beside
+what the auction house sells, as an offer whose buyout is what crafting it costs.
+
+**The split,** as with the scorer (section 2): the crafting knowledge is a separate addon,
+AuctionArmory_Professions (`## Dependencies: AuctionArmory` only, so not on Pawn: crafted
+gear is scored by whichever scorer AuctionArmory has). It loads with AuctionArmory, not on
+demand, because it writes down what every character knows while it is played. It hands
+itself over with `AuctionArmory.RegisterCrafter`. AuctionArmory prices the materials, scores
+the gear, lists it, and runs the buying. The contract is at the top of `Crafts.lua`.
+
+**The data** (`AuctionArmory_Professions/CraftData.lua`) comes from a script
+(`tools/make-craft-data.py`) that reads the game's tables from wago.tools, as the consumable
+data does. Per item: every way to make it (the spell, the profession, how many one makes,
+the reagents), and the recipe item that teaches it, with its skill requirement and whether
+it binds on pickup. It holds the bind-on-pickup weapons and armor of Blacksmithing,
+Leatherworking, Tailoring, Engineering, Enchanting and Alchemy, and the materials that go
+into them followed down four steps (Bolt of Mageweave from Mageweave Cloth, bars from ore).
+Build 1.60.1.71139: 377 pieces of gear, 81 materials that can be made.
+
+**What each character knows,** saved account-wide (`AuctionArmory_ProfessionsDB`) so lists
+for an alt work too:
+- its professions and their rank: from the game's profession list, or its skill list
+- the recipes it knows: every recipe spell in the data, asked of the game (`IsPlayerSpell`);
+  what the profession window lists counts too, while the character keeps the profession
+
+**What it costs.** Each material comes the cheapest way there is:
+- **vendor:** reagents a vendor sells everywhere, with no limit (threads, dyes, flux, vials,
+  wood). A hand-made list in the script, plus what the character sees at merchants. The
+  auction house isn't asked for these: the player buys them at a vendor.
+- **auction house:** the lowest price of one, from one browse of the materials' item
+  classes (trade goods, recipes, …). It runs after the gear browse, because a browse
+  replaces the one before. As with gear, the browse price is the price (section 4).
+- **made by the character,** when it knows the recipe, from its own materials, if that is
+  cheaper than buying them.
+
+Materials already in the bags are not counted: the cost is everything bought.
+
+**The recipe:**
+- **known:** the cost is the materials.
+- **a bind-on-equip recipe** the character has the skill for: the recipe's price (auction
+  house, or a vendor seen selling it) is added, and the row says "+ recipe".
+- **anything else** (a bind-on-pickup recipe, a trainer's or a quest's, or not enough
+  skill): not listed. Those that would be upgrades are counted in the status line:
+  "Crafts left out: recipe not learned 3, the recipe needs more skill 1, no price 2."
+
+**On the list:** a crafted row reads like any other (net cost is the cost minus what a vendor
+pays for the item), says which profession makes it, and joins the picks and the best set.
+Its tooltip adds the recipe, the materials to make first, and what to buy, each with its cost.
+Its button says **Craft** and opens the materials box.
+
+**The materials box:** the recipe, what to make first, and what to buy, with the source and
+the cost of each. What the auction house sells has a Buy button: it opens the confirmation box
+(section 7's four steps) at the count the craft needs, as many as are for sale. A line shows
+how many are still to buy. For another character the box says that it has to make the item
+itself (it binds when made), so the materials go over by mail.
+
+---
+
 ## 10. Other characters and the mail helper
 
 - **Character cards:** every character is written down on a "card" (account-wide saved data)
@@ -472,6 +537,8 @@ to keep everything inline.
 | `BudgetStrip.lua` | the strip under the Upgrades list | yes | 250 |
 | `ConsumablesTab.lua` | the Consumables tab | yes | 400 |
 | `BuyBox.lua` | the confirmation box, gear and consumables | yes | 200 |
+| `Crafts.lua` | the crafter's registration, pricing the materials (one browse), crafts as scored offers, the crafts left out | yes | 300 |
+| `CraftBox.lua` | the materials box, and the cost lines of a crafted row's tooltip | yes | 280 |
 | `Settings.lua` | the settings page and its entry in the game's AddOns settings | yes | 200 |
 
 The scorer, `AuctionArmory_Pawn/`:
@@ -480,10 +547,20 @@ The scorer, `AuctionArmory_Pawn/`:
 |---|---|---|---|
 | `Pawn.lua` | everything that touches Pawn: guarded wrapper, scales per character and the default scale, item value, stat-set value and its name table, weapon options, the bag-arrow rule, change watcher, tooltip muting | yes | 340 |
 
+The crafter, `AuctionArmory_Professions/`:
+
+| File | Owns | Game calls? | ~Lines |
+|---|---|---|---|
+| `CraftData.lua` | generated, not written by hand | no | data |
+| `Cost.lua` | what a character can craft and what it costs: cheapest source per material, made materials followed down, the recipe | no | 250 |
+| `Professions.lua` | what each character knows (professions, ranks, recipes, the profession window), vendor prices seen at merchants, the crafter contract | yes | 300 |
+
 Outside the addons, at the repository's top:
 - `tools/test.lua`: offline tests of the files with no game calls (Compare, Results, Plan,
   Consumables), run with `lua5.1`. Plan is checked against brute force.
-- `tools/make-consumable-data.py`, `tools/make-textures.py`
+- `tools/test-crafts.lua`: offline tests of AuctionArmory_Professions' Cost, and of the
+  generated craft data
+- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-textures.py`
 - `NOTES.md`: how to maintain it (regenerating data, re-running tests after a Pawn update).
 
 ---
@@ -509,7 +586,8 @@ two files need it. Everything else stays inline in the one file that uses it (se
 | Request queue | Queue | Scan, Prices, ConsumableScan, Buy |
 | UI parts, money text | Widgets | UpgradesTab, ConsumablesTab, BudgetStrip, BuyBox, Filters, Mail, Settings |
 | Filters menu | Filters | UpgradesTab, ConsumablesTab |
-| Confirmation box | BuyBox | UpgradesTab, ConsumablesTab |
+| Confirmation box | BuyBox | UpgradesTab, ConsumablesTab, CraftBox |
+| Craft offers, materials pricing | Crafts | Scan, UpgradesTab, Settings |
 
 ---
 
@@ -549,3 +627,7 @@ data.
 5. **Scoring moved into a scorer addon** (section 2): Pawn's part is AuctionArmory_Pawn,
    loaded on demand, so another scorer can replace it without both being loaded. The
    repository holds one folder per addon, as EllesmereUI ships its modules.
+6. **Crafted gear** (section 9a) is bind-on-pickup only: bind-on-equip crafts are sold on the
+   auction house at about the price of their materials. Vendor reagents are bought at a
+   vendor, and materials in the bags are not counted. Crafts whose recipe can't be bought
+   are left out of the list and counted in the status line.
