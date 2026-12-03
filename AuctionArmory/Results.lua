@@ -1,5 +1,5 @@
 -- AuctionArmory: Results
--- Offers into rows: net cost, per point, picks, Top N, hide worse deals, the character's
+-- Offers into rows: net cost, per point, Top N, hide worse deals, the character's
 -- filters, and the "left out" summary. Pure: no game calls.
 --
 -- An offer is a Compare item with what the auction house says about it:
@@ -15,7 +15,6 @@ local Compare = ns.Compare
 
 local WEAPON_CLASS, ARMOR_CLASS = 2, 4
 -- Best value only counts items that give at least this share of the slot's best gain.
-R.VALUE_SHARE = 0.25
 
 -- The price every value judgement uses: the buyout minus what a vendor pays for the item
 -- later, never below 0.
@@ -97,26 +96,6 @@ local function ByGain(a, b)
 	return tostring(a.offer.id) < tostring(b.offer.id)
 end
 
--- Best upgrade: the biggest gain. Best value: the lowest net cost per point among rows that
--- give at least a quarter of the best gain; equal per point goes by gain.
-local function Picks(rows)
-	if #rows == 0 then return nil, nil end
-	local best = rows[1]
-	for _, r in ipairs(rows) do
-		if r.gain > best.gain then best = r end
-	end
-	local value
-	for _, r in ipairs(rows) do
-		if r.gain >= best.gain * R.VALUE_SHARE then
-			if not value or r.rawPerPoint < value.rawPerPoint
-				or (r.rawPerPoint == value.rawPerPoint and r.gain > value.gain) then
-				value = r
-			end
-		end
-	end
-	return best, value
-end
-
 -- Builds what the Upgrades list shows.
 --   offers  every offer of the scan
 --   snap    the gear snapshot (Gear) of the character the list is for
@@ -186,11 +165,6 @@ function R.Build(offers, snap, opts)
 		local rows = byGroup[g.id]
 		if rows and #rows > 0 then
 			table.sort(rows, ByGain)
-			local best, value = Picks(rows)
-			if best then
-				best.pick = "upgrade"
-				if value == best then best.pick = "both" elseif value then value.pick = "value" end
-			end
 			local kept = rows
 			if not inSet and opts.hideWorse then
 				kept = {}
@@ -203,7 +177,7 @@ function R.Build(offers, snap, opts)
 					local lowest = math.huge
 					for k = i, j do
 						local r = rows[k]
-						if r.pick or r.rawPerPoint < minAbove then kept[#kept + 1] = r
+						if r.rawPerPoint < minAbove then kept[#kept + 1] = r
 						else Out("worse", r.offer, {}) end
 						if r.rawPerPoint < lowest then lowest = r.rawPerPoint end
 					end
@@ -214,19 +188,19 @@ function R.Build(offers, snap, opts)
 			if not inSet and opts.topN and opts.topN > 0 then
 				local top = {}
 				for i, r in ipairs(kept) do
-					if i <= opts.topN or r.pick then top[#top + 1] = r
+					if i <= opts.topN then top[#top + 1] = r
 					else Out("top", r.offer, {}) end
 				end
 				kept = top
 			end
-			local bestGain = best and best.gain or 0
+			local bestGain = rows[1].gain
 			for _, r in ipairs(kept) do
 				if not shown[r.offer] then
 					shown[r.offer] = true
 					visible[#visible + 1] = r.offer
 				end
 			end
-			groups[#groups + 1] = { id = g.id, rows = kept, best = best, value = value, bestGain = bestGain }
+			groups[#groups + 1] = { id = g.id, rows = kept, bestGain = bestGain }
 		end
 	end
 	return { groups = groups, leftOut = leftOut, visible = visible }

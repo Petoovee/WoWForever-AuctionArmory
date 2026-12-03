@@ -170,7 +170,7 @@ Two steps:
   `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`.
 - **The browse price is the price:** the game can only look up one item's auctions per
   search, and the server paces those searches, so checking every offer took longer than the
-  scan. The list, the picks and the best set go by the browse's lowest price. The real price
+  scan. The list and the best set go by the browse's lowest price. The real price
   is looked up when the player presses Buy (section 9). The one exception: a shown offer
   whose row holds one of the player's own auctions is looked up, as the browse price may be
   theirs.
@@ -217,22 +217,17 @@ APIs: `C_AuctionHouse.SendBrowseQuery`, `GetBrowseResults`, `RequestMoreBrowseRe
 
 One block per slot group, with an amber heading that folds away. Columns:
 
-| Item | Pick | Gain | Buyout | Net cost | Per point | Buy |
-|---|---|---|---|---|---|---|
+| Item | Gain | Buyout | Net cost | Per point | Buy |
+|---|---|---|---|---|---|
 
 - **Net cost is the price every value judgement uses:** the buyout minus what a vendor pays
   for the item later, never below 0. An item listed at or below its vendor price costs nothing
-  in the end. The per-point price, the Best value pick, Top N and "hide worse deals" all go by
+  in the end. The per-point price, Top N and "hide worse deals" all go by
   net cost. What the player can afford, "Buyout up to" and the budget go by the buyout, because
   that is what leaves the purse now. Two offers with the same net cost per point are ordered
   by gain.
 - **Item:** name in its quality color. Weapons also say how they're held ("One-Hand",
   "Two-Hand"), so mixed main-hand lists read clearly.
-- **Picks:**
-  - **Best upgrade:** the biggest gain.
-  - **Best value:** the lowest net cost per point. It only counts items that give at least
-    25% of the slot's best gain, so a +0.1 upgrade for 2 copper never wins.
-  - **Best of both:** when one item is both.
 - **Gain:** "+49%", the gain over what is worn.
 - **Per point:** net cost divided by gain, rounded to the copper. An item that costs anything
   never shows 0 (a fraction of a copper reads as 1c).
@@ -255,7 +250,7 @@ way it does.
 
 **Upgrades, the buyer's** (account settings):
 - Only what I can afford
-- Top N per slot (N can be typed). Always keeps the best upgrade and the best value.
+- Top N per slot by gain (N can be typed).
 - Hide worse deals: a row stays only if its net cost per point is lower than that of
   everything stronger
 - Gear at most N levels below the character's own (on, 5, by default): the same N for
@@ -427,7 +422,7 @@ Materials already in the bags are not counted: the cost is everything bought.
   "Crafts left out: recipe not learned 3, the recipe needs more skill 1, no price 2."
 
 **On the list:** a crafted row reads like any other (net cost is the cost minus what a vendor
-pays for the item), says which profession makes it, and joins the picks and the best set.
+pays for the item), says which profession makes it, and joins the best set.
 Its tooltip adds the recipe, the materials to make first, and what to buy, each with its cost.
 Its button says **Craft** and opens the materials box.
 
@@ -508,7 +503,7 @@ to keep everything inline.
 | `Queue.lua` | the one auction-house request queue: turns, throttle, timeouts, retries | yes | 150 |
 | `Scan.lua` | gear scan steps 1–2, candidates, slow-loading rows, scan statistics | yes | 500 |
 | `Prices.lua` | real prices: before and after a purchase, and for rows holding the player's own auctions | yes | 200 |
-| `Results.lua` | offers into rows: net cost, per point, picks, Top N, hide worse deals, character filters, the "left out" summary | no | 300 |
+| `Results.lua` | offers into rows: net cost, per point, Top N, hide worse deals, character filters, the "left out" summary | no | 300 |
 | `Plan.lua` | best set: ladder, 3-D front, pruning, choosing a rung | no | 350 |
 | `ConsumableData.lua` | generated, not written by hand | no | data |
 | `ConsumableScan.lua` | consumables browse and the can-use check | yes | 200 |

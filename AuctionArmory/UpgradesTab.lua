@@ -2,7 +2,7 @@
 -- The Upgrades tab inside the auction house: one block per slot group with an amber heading
 -- that folds away, the row tooltip, the status line, the scale field, and the Scan and
 -- settings buttons. The best-set strip below the list is BudgetStrip's.
---   Columns: Item | Pick | Gain | Buyout | Net cost | Per point | Buy
+--   Columns: Item | Gain | Buyout | Net cost | Per point | Buy
 
 local _, ns = ...
 local T = {}
@@ -13,8 +13,7 @@ local LibAHTab = LibStub("LibAHTab-1-0")
 
 local ROW_HEIGHT = 20
 local COLUMNS = {
-	{ key = "item", title = "Item", width = 309 },
-	{ key = "pick", title = "Pick", width = 92 },
+	{ key = "item", title = "Item", width = 401 },
 	{ key = "gain", title = "Gain", width = 57, right = true },
 	{ key = "buyout", title = "Buyout", width = 84, right = true },
 	{ key = "net", title = "Net cost", width = 84, right = true },
@@ -33,12 +32,6 @@ local GROUP_FALLBACK = { WEAPON = "Weapons", BACK = "Back", HANDS = "Hands" }
 function T.GroupName(id)
 	return _G[GROUP_NAMES[id] or ""] or GROUP_FALLBACK[id] or id
 end
-
-local PICKS = {
-	upgrade = { "Best upgrade", "amber" },
-	value = { "Best value", "green" },
-	both = { "Best of both", "blue" },
-}
 
 local REASONS = {
 	kind = "weapon kinds", untrained = "not trained", armor = "armor type", level = "level",
@@ -151,7 +144,7 @@ local function FillRow(row, line)
 		row.fold:SetOpen(not line.collapsed)
 		cells.item:SetText(T.GroupName(line.group.id):upper() .. "  |cff8c8780" .. #line.group.rows .. "|r")
 		W.SetColor(cells.item, "amber")
-		for _, k in ipairs({ "pick", "gain", "buyout", "net", "per" }) do cells[k]:SetText("") end
+		for _, k in ipairs({ "gain", "buyout", "net", "per" }) do cells[k]:SetText("") end
 		row.buy:Hide()
 		return
 	end
@@ -171,17 +164,14 @@ local function FillRow(row, line)
 		text = text .. " |cff8c8780" .. (o.craft.profession or "Crafted") .. (o.craft.recipe and " + recipe" or "") .. "|r"
 	end
 	cells.item:SetText(text)
-	local pick = r.pick and PICKS[r.pick]
-	cells.pick:SetText(pick and pick[1] or "")
-	if pick then W.SetColor(cells.pick, pick[2]) end
 	cells.gain:SetText(ns.GainText(r.gain, r.pct))
 	local priceColor = "text"
 	W.SetColor(cells.buyout, (o.buyout or 0) > GetMoney() and "red" or priceColor)
-	W.FitMoney(cells.buyout, o.buyout or 0, COLUMNS[4].width - 8)
+	W.FitMoney(cells.buyout, o.buyout or 0, COLUMNS[3].width - 8)
 	W.SetColor(cells.net, priceColor)
-	W.FitMoney(cells.net, r.net, COLUMNS[5].width - 8)
+	W.FitMoney(cells.net, r.net, COLUMNS[4].width - 8)
 	W.SetColor(cells.per, priceColor)
-	W.FitMoney(cells.per, r.perPoint, COLUMNS[6].width - 8)
+	W.FitMoney(cells.per, r.perPoint, COLUMNS[5].width - 8)
 	row.buy:Show()
 	if o.craft then
 		-- The materials box: they are bought one at a time, so the whole cost needn't be there.

@@ -119,7 +119,7 @@ do
 	Check(R.PerPoint(1005, 10) == 101, "per point rounds")
 end
 
-do -- picks, Top N, hide worse deals
+do -- Top N, hide worse deals
 	local snap = Snap({ [1] = Item("INVTYPE_HEAD", 10) })
 	local big = Item("INVTYPE_HEAD", 30, { buyout = 100000 })   -- +20 for 1000/pt
 	local mid = Item("INVTYPE_HEAD", 20, { buyout = 2000 })     -- +10 for 200/pt
@@ -130,22 +130,23 @@ do -- picks, Top N, hide worse deals
 	local view = R.Build(offers, snap, {})
 	local g = view.groups[1]
 	Check(g and #g.rows == 5, "all rows")
-	Check(g.best.offer == big and g.best.pick == "upgrade", "best upgrade")
-	Check(g.value.offer == small and g.value.pick == "value", "best value skips the tiny one")
+	Check(g.rows[1].offer == big and g.bestGain == 20, "strongest first")
 	local hw = R.Build(offers, snap, { hideWorse = true })
 	local names = {}
 	for _, r in ipairs(hw.groups[1].rows) do names[r.offer] = true end
 	Check(names[big] and names[mid] and names[small] and names[tiny] and not names[worse], "hide worse deals")
 	Check(hw.leftOut.worse == 1, "left out by hide worse")
 	local top = R.Build(offers, snap, { topN = 1 })
-	Check(#top.groups[1].rows == 2, "Top 1 keeps best upgrade and best value")
+	Check(#top.groups[1].rows == 1 and top.groups[1].rows[1].offer == big and top.leftOut.top == 4, "Top 1 keeps only the strongest")
 	local afford = R.Build(offers, snap, { afford = true, money = 1000 })
 	Check(#afford.groups[1].rows == 2 and afford.leftOut.afford == 3, "only what I can afford")
 	local gain = R.Build(offers, snap, { minGain = 60 })
 	Check(#gain.groups[1].rows == 2, "upgrade at least 60%")
 	local free = Item("INVTYPE_HEAD", 16, { buyout = 50, sell = 80 })
 	local fv = R.Build({ big, free }, snap, {})
-	Check(fv.groups[1].value.offer == free and fv.groups[1].value.net == 0, "an item at vendor price costs nothing")
+	local freeRow
+	for _, r in ipairs(fv.groups[1].rows) do if r.offer == free then freeRow = r end end
+	Check(freeRow and freeRow.net == 0, "an item at vendor price costs nothing")
 end
 
 do -- the character's filters
