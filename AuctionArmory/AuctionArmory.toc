@@ -19,6 +19,7 @@ Roster.lua
 Bought.lua
 Usable.lua
 Gear.lua
+VariantData.lua
 Compare.lua
 Queue.lua
 Scan.lua

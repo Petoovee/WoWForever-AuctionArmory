@@ -128,6 +128,20 @@ python3 tools/make-consumable-data.py --build 1.60.1.71139
 
 It downloads seven tables from wago.tools (product `wowf`) and rewrites
 `AuctionArmory/ConsumableData.lua`.
+
+## Regenerating the variant data
+
+When the game gets new gear with random stats ("of the Tiger"):
+
+```sh
+python3 tools/make-variant-data.py               # the latest Forever build on wago.tools
+python3 tools/make-variant-data.py --build 1.60.1.71139
+```
+
+It downloads three tables (ItemXBonusTree, ItemBonusTreeNode, ItemBonus) and rewrites
+`AuctionArmory/VariantData.lua`: which bonus each suffix is on, per item. The game gives no
+sample link for a variant, so the scan builds the variant's link from this; a variant missing
+from it waits and is counted under `waits` in the scan statistics.
 The aura and effect numbers it understands are listed at the top of the script. A consumable
 whose effect it doesn't understand is left out of the data and is listed without a score.
 Build 1.60.1.71139 gives 833 of 2484 consumables.
@@ -181,9 +195,10 @@ The code checks these, and falls back where it can, but nobody has watched them 
 - Finding the scorer: `C_AddOns.GetAddOnMetadata(name, "X-AuctionArmory-Scorer")` for an
   addon that isn't loaded yet, and the game following the links into `~/src` (Wine follows
   Linux links). If either fails, the status line says no scorer is installed.
-- `C_AuctionHouse.GetItemKeySampleLink` and `ITEM_KEY_ITEM_INFO_RECEIVED`. Without a sample
-  link, a row with no variant uses the plain item link after 4 seconds; a row with a variant
-  waits.
+- `ITEM_KEY_ITEM_INFO_RECEIVED`. `C_AuctionHouse.GetItemKeySampleLink` exists but was seen
+  (2026-12-03) to give nothing for variants, even with the key's info loaded: a variant's
+  link is built from VariantData instead, and a row with no variant uses the plain item link
+  after 4 seconds.
 - The browse query's `minLevel` (the level floor) filters by required level.
 - The level sort (`Enum.AuctionHouseSortOrder.Level`) orders rows by the same level
   `GetItemKeyRequiredLevel` reports. If it doesn't, `inversions` or `orderBroken` in the
@@ -212,5 +227,6 @@ The code checks these, and falls back where it can, but nobody has watched them 
 
 - `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`: offline tests
 - `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does)
-- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-textures.py`: generators
+- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-variant-data.py`,
+  `tools/make-textures.py`: generators
 - `.luarc.json`: tells the editor's Lua server this is Lua 5.1 with WoW globals

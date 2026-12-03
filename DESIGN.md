@@ -161,9 +161,11 @@ Two steps:
 
 1. **Browse:** one search for all weapons and armor. It gives one row per item and variant,
    with that row's lowest price.
-2. **Score:** every row is scored from a real auction's link (`GetItemKeySampleLink`; a link
-   built from the row's key would lose the variant). Rows that can beat the worn gear become
-   *offers*, at the row's lowest price; the rest drop out.
+2. **Score:** every row is scored from a real auction's link (`GetItemKeySampleLink`). The
+   game gives none for a variant: its key names the suffix, not the bonus a link needs, so
+   the link is built from the bonus that suffix is on for that item (`VariantData.lua`, from
+   the game's bonus trees). Rows that can beat the worn gear become *offers*, at the row's
+   lowest price; the rest drop out.
 
 - **One request queue:** the auction house takes one request at a time, so everything that
   talks to the server goes through a single queue that waits its turn and respects
@@ -560,7 +562,8 @@ Outside the addons, at the repository's top:
   Consumables), run with `lua5.1`. Plan is checked against brute force.
 - `tools/test-crafts.lua`: offline tests of AuctionArmory_Professions' Cost, and of the
   generated craft data
-- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-textures.py`
+- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-variant-data.py`,
+  `tools/make-textures.py`
 - `NOTES.md`: how to maintain it (regenerating data, re-running tests after a Pawn update).
 
 ---

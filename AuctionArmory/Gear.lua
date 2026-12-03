@@ -31,6 +31,17 @@ function G.Facts(link)
 	}
 end
 
+-- A variant's item string, from its auction item key: the item with the bonus its suffix is
+-- on (VariantData). The auction house gives no link for a variant. nil when not known.
+function G.VariantString(itemID, suffix)
+	local data = ns.VariantData
+	if not (data and itemID and suffix and suffix ~= 0) then return nil end
+	local tree = data.X[itemID]
+	local bonus = tree and data.T[tree][suffix]
+	if not bonus then return nil end
+	return ("item:%d::::::::::::1:%d"):format(itemID, bonus)
+end
+
 -- The item scored on a scale, as Compare takes it. nil while loading.
 function G.Item(link, scale)
 	local facts = G.Facts(link)

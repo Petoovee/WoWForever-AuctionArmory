@@ -112,8 +112,21 @@ local function Evaluate(row)
 	-- The link of one real auction: the item as it is for sale, "of the Tiger" and all.
 	if not row.link then
 		local link = AH.GetItemKeySampleLink and AH.GetItemKeySampleLink(key)
+		-- The game gives no sample for a variant ("of the Tiger"): its link is built from the
+		-- bonus its suffix is on.
+		local built = not link and ns.Gear.VariantString(itemID, key.itemSuffix)
+		if built then
+			link = select(2, C_Item.GetItemInfo(built))
+			if not link then
+				ns.WhenItemLoaded(itemID)
+				Wait(row, itemID)
+				row.why = "item (variant)"
+				return "pending"
+			end
+		end
 		if not link then
 			Wait(row, itemID)
+			row.why = (key.itemSuffix or 0) ~= 0 and "sample (variant)" or "sample"
 			if not row.askedAt then
 				row.askedAt = GetTime()
 				if AH.GetItemKeyInfo then AH.GetItemKeyInfo(key) end
@@ -125,6 +138,7 @@ local function Evaluate(row)
 			if not link then
 				ns.WhenItemLoaded(itemID)
 				Wait(row, itemID)
+				row.why = "item"
 				return "pending"
 			end
 		end
@@ -134,6 +148,7 @@ local function Evaluate(row)
 	local facts = row.facts or ns.Gear.Facts(row.link)
 	if not facts then
 		Wait(row, itemID)
+		row.why = "facts"
 		return "pending"
 	end
 	row.facts = facts
@@ -141,12 +156,14 @@ local function Evaluate(row)
 	local verdict = ns.Usable.Judge(row.link, card)
 	if verdict == nil then
 		Wait(row, itemID)
+		row.why = "usable"
 		return "pending"
 	end
 	if verdict ~= "now" and verdict ~= "untrained" then return "drop" end
 	local score = ns.Scorer.ItemValue(row.link, run.scale)
 	if score == nil then
 		Wait(row, itemID)
+		row.why = "score"
 		return "pending"
 	end
 	row.score, row.verdict = score, verdict
@@ -213,6 +230,27 @@ local function Score(fromStart)
 	Changed()
 end
 
+-- What the rows still loading wait for, for the statistics: reason -> count, and a few of each
+-- as "itemID:suffix" (+ when the game has the item key's info, - when it hasn't).
+local function WaitReasons()
+	local counts, samples = {}, {}
+	for _, id in ipairs(run.order) do
+		local row = run.rows[id]
+		if row.state == "pending" then
+			local why = row.why or "?"
+			counts[why] = (counts[why] or 0) + 1
+			local list = samples[why] or {}
+			samples[why] = list
+			if #list < 8 then
+				local known = AH.GetItemKeyInfo and AH.GetItemKeyInfo(row.key) and "+" or "-"
+				list[#list + 1] = ("%d:%d%s"):format(row.key.itemID, row.key.itemSuffix or 0, known)
+			end
+		end
+	end
+	for why, list in pairs(samples) do samples[why] = table.concat(list, " ") end
+	return counts, samples
+end
+
 -- After a pass: many rows still loading means the client is busy after a patch; the scan
 -- waits and says so. A few are read in the background while prices are checked.
 function FinishScoring()
@@ -237,6 +275,7 @@ function FinishScoring()
 		run.stats.score = Clock() - run.stats.scoreStart
 		run.stats.pending = run.pending
 		run.stats.rows = #run.order
+		run.stats.waits, run.stats.waitSamples = WaitReasons()
 	end
 	run.phase = "done"
 	S.InvalidateOffers()

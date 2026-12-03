@@ -252,6 +252,9 @@ local ITEMS = {
 	[311] = { "Silk Cloth", nil, 7, 5, 1, 10, nil, 20 },
 	[320] = { "Pattern: Star Belt", nil, 9, 2, 1, 10, nil },
 	[2321] = { "Fine Thread", nil, 7, 5, 1, 10, nil, 20 },
+	-- A variant ("of the Monkey"): the game gives no sample link; the scan builds it from
+	-- VariantData (item 6548, suffix 14300 is bonus 12718).
+	[6548] = { "Monkey Cuffs", "INVTYPE_WRIST", 4, 2, 25, 300, 15 },
 }
 -- Plenty of gear above the character's level, as on a real auction house.
 for i = 1, 300 do
@@ -270,6 +273,7 @@ _G.C_Item = {
 		return id, "", "", it[2] or "", 1000 + id, it[3], it[4]
 	end,
 	GetItemInfo = function(x)
+		if type(x) == "string" and x:find("^item:6548:+1:12718$") then _G.VARIANT_BUILT = true end
 		local id = IDOf(x)
 		local it = ITEMS[id]
 		if not it then return nil end
@@ -333,12 +337,12 @@ AHF.Tabs = { CreateFrame("Button") }
 AHF.SetDisplayMode = noop
 AHF.SetTitle = noop
 local browse, searches = {}, {}
-local function Key(id) return { itemID = id, itemLevel = 30, itemSuffix = 0, battlePetSpeciesID = 0 } end
+local function Key(id) return { itemID = id, itemLevel = 30, itemSuffix = id == 6548 and 14300 or 0, battlePetSpeciesID = 0 } end
 local OWN_ITEM = 111   -- one of the Nice Ring auctions is ours
 local AUCTIONS = {   -- id -> { buyouts }
 	[101] = { 2000, 2500 }, [102] = { 9000 }, [103] = { 100 }, [111] = { 1500 }, [112] = { 30000 },
 	[121] = { 4000 }, [122] = { 3000 }, [130] = { 100 }, [110] = { 10 },
-	[311] = { 150 }, [320] = { 700 },
+	[311] = { 150 }, [320] = { 700 }, [6548] = { 2600 },
 }
 for i = 1, 300 do AUCTIONS[1000 + i] = { 500 + i } end
 local nextAuction = 1
@@ -409,6 +413,7 @@ _G.C_AuctionHouse = {
 	GetItemKeyRequiredLevel = function(key) return ITEMS[key.itemID][5] end,
 	GetItemKeySampleLink = function(key)
 		sampleAsked[key.itemID] = (sampleAsked[key.itemID] or 0) + 1
+		if key.itemSuffix ~= 0 then return nil end   -- as in the game
 		return Link(key.itemID)
 	end,
 	GetItemKeyInfo = noop,
@@ -547,6 +552,8 @@ local names = {}
 for _, o in ipairs(offers) do names[o.name] = o end
 Check(names["Fine Cap"] and names["Grand Cap"] and names["Nice Ring"] and names["Good Mace"], "candidates found")
 Check(not names["Plate Cap"] and not names["High Helm"], "unwearable gear left out")
+Check(names["Monkey Cuffs"] and _G.VARIANT_BUILT, "a variant with no sample link scored from its built link")
+Check((ns.Scan.Stats().pending or 0) == 0, "nothing left waiting", ns.Scan.Stats().pending)
 Check(names["Big Axe"] and names["Big Axe"].usable == "untrained", "untrained weapon kept aside")
 Check(not names["Fine Cap"].priceKnown and names["Fine Cap"].buyout == 2000, "browse price used, no search")
 local searched = {}
