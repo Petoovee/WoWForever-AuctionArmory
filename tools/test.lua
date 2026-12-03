@@ -284,6 +284,12 @@ if io.open("AuctionArmory/ConsumableData.lua") then
 	local D = ns.ConsumableData
 	Check(D[724] and D[724].s.ITEM_MOD_STRENGTH_SHORT == 3, "Well Fed amount comes from the food (Strength)")
 	Check(D[787] and D[787].s.ITEM_MOD_ATTACK_POWER_SHORT == 6, "Well Fed amount comes from the food (Attack Power)")
+	-- An armor kit's enchantment: its armor (school 0) counts, and it lasts for good.
+	Check(D[2304] and D[2304].s.RESISTANCE0_NAME == 8 and D[2304].s.ITEM_MOD_STAMINA_SHORT == 1, "Light Armor Kit: 8 Armor, 1 Stamina")
+	Check(D[2304] and D[2304].d == nil, "an armor kit has no duration")
+	-- How long: the well-fed buff, not the eating; an elixir's own.
+	Check(D[724] and D[724].d == 900, "food lasts as long as its Well Fed buff (15 min)")
+	Check(D[3390] and D[3390].d == 3600, "an elixir lasts its hour")
 end
 
 print(("%d passed, %d failed"):format(passed, failed))

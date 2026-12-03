@@ -7,7 +7,8 @@
 --     useText, stack }
 -- The data (ConsumableData) per item:
 --   { s = { ITEM_MOD_..._SHORT = amount, ... },   -- what its effect adds
---     h = health restored, m = mana restored, f = true for food or drink with a bonus }
+--     h = health restored, m = mana restored, f = true for food or drink with a bonus,
+--     d = how long the stats last, in seconds (none: permanent) }
 
 local _, ns = ...
 local K = {}

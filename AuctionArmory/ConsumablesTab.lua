@@ -32,15 +32,103 @@ local function SubName(sub)
 	return C_Item.GetItemSubClassInfo(CONSUMABLE_CLASS, sub) or "Other"
 end
 
--- What the Effect column says: the use text without "Use:" and a "(1 Sec Cooldown)". Food and
--- drink are bought for their well-fed buff, so only that is said ("Well fed: 3 Intellect"):
--- not the health or mana they restore, the buff's 15 minutes, or the experience bonus.
--- The text is the game's ("...you will become well fed and gain 3 Intellect for 15 min.").
-function CT.EffectText(useText)
-	local text = (useText or ""):gsub("^[^:]*:%s*", "", 1)
-	local fed = text:match("[Ww]ell [Ff]ed and gain (.-) for [^.]*%.")
-	if fed then return "Well fed: " .. fed end
-	return (text:gsub("%s*%([^)]*[Cc]ooldown%)", ""))
+-- The data's stats as the Effect column says them, in this order. pct: a chance, in percent.
+local STAT_TEXT = {
+	{ "ITEM_MOD_STRENGTH_SHORT", "Strength" },
+	{ "ITEM_MOD_AGILITY_SHORT", "Agility" },
+	{ "ITEM_MOD_STAMINA_SHORT", "Stamina" },
+	{ "ITEM_MOD_INTELLECT_SHORT", "Intellect" },
+	{ "ITEM_MOD_SPIRIT_SHORT", "Spirit" },
+	{ "ITEM_MOD_HEALTH_SHORT", "Health" },
+	{ "ITEM_MOD_MANA_SHORT", "Mana" },
+	{ "ITEM_MOD_ATTACK_POWER_SHORT", "Attack Power" },
+	{ "ITEM_MOD_RANGED_ATTACK_POWER_SHORT", "Ranged Attack Power" },
+	{ "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT", "Spell Damage" },
+	{ "SPELL_SCHOOL1_DAMAGE", "Holy Spell Damage" },
+	{ "SPELL_SCHOOL2_DAMAGE", "Fire Spell Damage" },
+	{ "SPELL_SCHOOL3_DAMAGE", "Nature Spell Damage" },
+	{ "SPELL_SCHOOL4_DAMAGE", "Frost Spell Damage" },
+	{ "SPELL_SCHOOL5_DAMAGE", "Shadow Spell Damage" },
+	{ "SPELL_SCHOOL6_DAMAGE", "Arcane Spell Damage" },
+	{ "ITEM_MOD_SPELL_HEALING_DONE_SHORT", "Healing" },
+	{ "CRIT_ANY", "Crit", pct = true },
+	{ "ITEM_MOD_CRIT_RATING_SHORT", "Crit", pct = true },
+	{ "ITEM_MOD_CRIT_SPELL_RATING_SHORT", "Spell Crit", pct = true },
+	{ "HIT_ANY", "Hit", pct = true },
+	{ "ITEM_MOD_HIT_RATING_SHORT", "Hit", pct = true },
+	{ "ITEM_MOD_HIT_SPELL_RATING_SHORT", "Spell Hit", pct = true },
+	{ "ITEM_MOD_DODGE_RATING_SHORT", "Dodge", pct = true },
+	{ "ITEM_MOD_PARRY_RATING_SHORT", "Parry", pct = true },
+	{ "ITEM_MOD_BLOCK_RATING_SHORT", "Block", pct = true },
+	{ "ITEM_MOD_DEFENSE_SKILL_RATING_SHORT", "Defense" },
+	{ "RESISTANCE0_NAME", "Armor" },
+	{ "RESIST_ALL", "All Resistances" },
+	{ "RESISTANCE1_NAME", "Holy Resistance" },
+	{ "RESISTANCE2_NAME", "Fire Resistance" },
+	{ "RESISTANCE3_NAME", "Nature Resistance" },
+	{ "RESISTANCE4_NAME", "Frost Resistance" },
+	{ "RESISTANCE5_NAME", "Shadow Resistance" },
+	{ "RESISTANCE6_NAME", "Arcane Resistance" },
+	{ "ITEM_MOD_MANA_REGENERATION_SHORT", "Mana per 5 sec" },
+	{ "ITEM_MOD_HEALTH_REGEN_SHORT", "Health per 5 sec" },
+}
+local STAT_KNOWN = {}
+for _, st in ipairs(STAT_TEXT) do STAT_KNOWN[st[1]] = true end
+
+-- Subcategories whose stats are the buyer's own: Potions, Elixirs, Flasks, Scrolls, Food &
+-- Drink, and what goes on gear (kits, enchants). Not Other: a Bag of Marbles' -25% Hit is the
+-- target's.
+local STATS_SAID = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true }
+
+-- 30 -> "30 sec", 900 -> "15 min", 7200 -> "2 hours".
+function CT.DurationText(seconds)
+	if seconds % 3600 == 0 then
+		local h = seconds / 3600
+		return h .. (h == 1 and " hour" or " hours")
+	elseif seconds % 60 == 0 then
+		return (seconds / 60) .. " min"
+	end
+	return seconds .. " sec"
+end
+
+-- The buff's stats from the data ("+25 Agility, +2% Crit for 30 min"), or nil when the data
+-- doesn't have them all.
+local function StatsText(d)
+	local s = d and d.s
+	if not s or not next(s) then return nil end
+	for key, v in pairs(s) do
+		if v ~= 0 and not STAT_KNOWN[key] then return nil end
+	end
+	local parts = {}
+	for _, st in ipairs(STAT_TEXT) do
+		local key, v = st[1], s[st[1]]
+		-- Attack Power that counts for ranged too is said once.
+		local same = key == "ITEM_MOD_RANGED_ATTACK_POWER_SHORT" and s.ITEM_MOD_ATTACK_POWER_SHORT == v
+		if v and v ~= 0 and not same then
+			parts[#parts + 1] = (v > 0 and "+" or "") .. ns.Num(v) .. (st.pct and "% " or " ") .. st[2]
+		end
+	end
+	if #parts == 0 then return nil end
+	local text = table.concat(parts, ", ")
+	if d.d then text = text .. " for " .. CT.DurationText(d.d) end
+	return text
+end
+
+-- What the Effect column says. What the buff gives, from the data, when it is known: the
+-- health or mana food restores and the well-fed experience bonus are left out, since food is
+-- bought for the buff. Else the use text without "Use:", a "(1 Sec Cooldown)" and "Must remain
+-- seated while eating."; for food the data doesn't know, still only its well-fed buff
+-- ("...you will become well fed and gain 3 Intellect for 15 min.").
+--   row   a scan row: itemID, subClassID, useText
+--   data  the generated data (ConsumableData)
+function CT.EffectText(row, data)
+	local said = STATS_SAID[row.subClassID] and StatsText(data and data[row.itemID])
+	if said then return said end
+	local text = (row.useText or ""):gsub("^[^:]*:%s*", "", 1)
+	local fed, long = text:match("[Ww]ell [Ff]ed and gain (.-) for ([^.]*)%.")
+	if fed then return fed .. " for " .. long end
+	text = text:gsub("%s*%([^)]*[Cc]ooldown%)", ""):gsub("%s*Must remain seated while eating%.", "")
+	return text
 end
 
 ---------------------------------------------------------------------------------------------
@@ -115,7 +203,7 @@ local function FillRow(row, line)
 	row.icon:SetTexture(r.icon)
 	W.SetColor(c.item, "text")
 	c.item:SetText(W.QualityName(r.name, r.quality))
-	c.effect:SetText(CT.EffectText(r.useText))
+	c.effect:SetText(CT.EffectText(r, ns.ConsumableData))
 	local j = r.judged
 	if j.class == "score" then
 		c.score:SetText(ns.Num(j.score))

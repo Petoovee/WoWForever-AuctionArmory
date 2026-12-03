@@ -706,15 +706,35 @@ LibStub("LibAHTab-1-0"):SetSelected("AuctionArmoryConsumables")
 Run(5)
 local rows = ns.ConsumableScan.Rows() or {}
 Check(#rows == 3, "consumables read (" .. #rows .. ")")
--- The Effect column: food says only its well-fed buff; the rest lose "Use:" and the cooldown.
+-- The Effect column: what the buff gives, from the data, with how long it lasts; else the
+-- use text, cut down.
 local Effect = ns.ConsumablesTab.EffectText
-Check(Effect("Use: Restores 294 health over 21 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 3 Intellect for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)")
-	== "Well fed: 3 Intellect", "food: only the well-fed buff")
-Check(Effect("Use: Restores 874 health and 1200 mana over 27 sec.  Must remain seated while eating.  If you spend at least 10 seconds eating you will become well fed and gain 8 Mana every 5 seconds for 15 min.")
-	== "Well fed: 8 Mana every 5 seconds", "food: well fed with mana")
-Check(Effect("Use: Restores 61 health over 18 sec.  Must remain seated while eating.")
-	== "Restores 61 health over 18 sec.  Must remain seated while eating.", "food with no buff keeps its text")
-Check(Effect("Use: Increases armor by 50 for 1 hour. (1 Sec Cooldown)") == "Increases armor by 50 for 1 hour.", "cooldown dropped")
+local D = {
+	[1] = { d = 900, f = true, h = 244, s = { ITEM_MOD_INTELLECT_SHORT = 3 } },
+	[2] = { d = 1800, s = { CRIT_ANY = 2, ITEM_MOD_AGILITY_SHORT = 25 } },
+	[3] = { s = { ITEM_MOD_STAMINA_SHORT = 1, RESISTANCE0_NAME = 8 } },
+	[4] = { d = 900, f = true, s = { ITEM_MOD_ATTACK_POWER_SHORT = 6, ITEM_MOD_RANGED_ATTACK_POWER_SHORT = 6 } },
+	[5] = { d = 300, s = { ITEM_MOD_INTELLECT_SHORT = 4, ITEM_MOD_STAMINA_SHORT = -5 } },
+	[6] = { d = 7200, s = { SOMETHING_NEW = 3 } },
+	[7] = { d = 3600, s = { ITEM_MOD_HEALTH_REGEN_SHORT = 2 } },
+	[8] = { s = { ITEM_MOD_HIT_RATING_SHORT = -25 } },
+}
+local CRAB = "Use: Restores 294 health over 21 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 3 Intellect for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)"
+local function E(id, sub, text) return Effect({ itemID = id, subClassID = sub, useText = text }, D) end
+Check(E(1, 5, CRAB) == "+3 Intellect for 15 min", "food: the buff and how long (" .. E(1, 5, CRAB) .. ")")
+Check(E(2, 2, "x") == "+25 Agility, +2% Crit for 30 min", "elixir: stats in order, a chance in percent")
+Check(E(3, 6, "x") == "+1 Stamina, +8 Armor", "armor kit: permanent, no duration")
+Check(E(4, 5, "x") == "+6 Attack Power for 15 min", "attack power that counts for ranged too, said once")
+Check(E(5, 5, "x") == "-5 Stamina, +4 Intellect for 5 min", "a stat it lowers")
+Check(E(7, 2, "x") == "+2 Health per 5 sec for 1 hour", "regeneration")
+Check(E(6, 3, "Use: Increases something for 2 hours.") == "Increases something for 2 hours.", "a stat with no words: the text")
+Check(E(8, 8, "Use: Throw them at your enemies' feet.") == "Throw them at your enemies' feet.", "Other: the text")
+Check(E(99, 5, CRAB) == "3 Intellect for 15 min", "food the data doesn't know: the buff from the text")
+Check(E(99, 5, "Use: Restores 61 health over 18 sec.  Must remain seated while eating.") == "Restores 61 health over 18 sec.",
+	"food with no buff: what it restores")
+Check(E(99, 8, "Use: Increases armor by 50 for 1 hour. (1 Sec Cooldown)") == "Increases armor by 50 for 1 hour.", "cooldown dropped")
+Check(ns.ConsumablesTab.DurationText(30) == "30 sec" and ns.ConsumablesTab.DurationText(3600) == "1 hour"
+	and ns.ConsumablesTab.DurationText(90) == "90 sec", "durations")
 ns.db.consumables.all = true
 ns.Send("FILTERS_CHANGED")
 Run(1)

@@ -289,8 +289,8 @@ character can use it (no red line) and its tooltip has a "Use:" line. There is n
 one pile, so the browse row's lowest price is the price of one piece.
 
 **What one is worth:** generated data (`ConsumableData.lua`) says, per item, what its effect
-adds (stats, scored by the scorer as in section 2) and what it restores (health, mana). Mana is no
-use to a character without mana. One the data says nothing about is listed without a score.
+adds (stats, scored by the scorer as in section 2), how long that lasts, and what it restores
+(health, mana). An armor kit's armor counts too. Mana is no use to a character without mana. One the data says nothing about is listed without a score.
 
 **Kinds:** two consumables are of one kind when their effect text is the same but for the
 numbers ("Restores 70 to 90 health." and "Restores 700 to 900 health."). Food whose bonus is
@@ -309,10 +309,14 @@ scan to scan. Columns:
 | Item | Effect | Score | Price each | In stock | Buy |
 |---|---|---|---|---|---|
 
-**Effect** is the item's use text without "Use:" and a trailing cooldown. Food and drink with
-a well-fed buff say only the buff ("Well fed: 3 Intellect"): they are bought for it, so the
-health or mana they restore, the buff's 15 minutes and the 5% experience bonus are left out.
-The item's tooltip still has the whole text.
+**Effect** says what the buff gives, from the data, and how long it lasts: "+3 Intellect for
+15 min" (food), "+25 Agility, +2% Crit for 30 min" (an elixir), "+1 Stamina, +8 Armor" (an armor
+kit, for good). Chances are in percent; Attack Power that counts for ranged too is said once.
+Food is bought for its buff, so the health or mana it restores and the well-fed experience bonus
+are left out. This is for Potions, Elixirs, Flasks, Scrolls, Food & Drink and what goes on gear;
+not Other, where a stat can be the target's (a Bag of Marbles' -25% Hit). An item the data
+doesn't know all the stats of shows its use text, without "Use:", the cooldown and "Must remain
+seated while eating." (food: still only its buff). The item's tooltip has the whole text.
 
 Consumables have no net cost: they are used up, not sold back.
 
