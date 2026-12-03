@@ -277,5 +277,14 @@ Check(planFails == 0, ("plan matches brute force (%d of %d failed)"):format(plan
 
 if K and io.open("tools/test-consumables.lua") then dofile("tools/test-consumables.lua")(K, Check) end
 
+-- The generated data: a Well Fed buff gets its amount from the food's trigger aura, not its
+-- own stand-in 1 (Goretusk Liver Pie: 3 Strength; Slitherskin Mackerel: 6 Attack Power).
+if io.open("AuctionArmory/ConsumableData.lua") then
+	Load("ConsumableData.lua")
+	local D = ns.ConsumableData
+	Check(D[724] and D[724].s.ITEM_MOD_STRENGTH_SHORT == 3, "Well Fed amount comes from the food (Strength)")
+	Check(D[787] and D[787].s.ITEM_MOD_ATTACK_POWER_SHORT == 6, "Well Fed amount comes from the food (Attack Power)")
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

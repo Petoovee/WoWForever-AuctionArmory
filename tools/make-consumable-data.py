@@ -133,8 +133,10 @@ class Data:
                 self.duration[r["SpellID"]] = durations.get(r["DurationIndex"], 0)
         self.enchant = {r["ID"]: r for r in t["SpellItemEnchantment"]}
 
-    def read_spell(self, spell, out, depth=0, seen=None):
-        """Adds what a spell does to out: stats (s), health (h), mana (m); follows triggers."""
+    def read_spell(self, spell, out, depth=0, seen=None, value=None):
+        """Adds what a spell does to out: stats (s), health (h), mana (m); follows triggers.
+        value: the amount a periodic-trigger-with-value aura hands the spell; it replaces the
+        base points of each of its effects (a Well Fed buff's own base points are a stand-in 1)."""
         seen = seen if seen is not None else set()
         if spell in seen or depth > 3:
             return
@@ -150,6 +152,8 @@ class Data:
         for e in self.spell_effects.get(spell, []):
             effect, aura = num(e["Effect"]), num(e["EffectAura"])
             base, misc = num(e["EffectBasePointsF"]), num(e["EffectMiscValue_0"])
+            if value is not None:
+                base = value
             trig = e["EffectTriggerSpell"]
             period = num(e["EffectAuraPeriod"])
             if effect == EFFECT_HEAL:
@@ -226,9 +230,12 @@ class Data:
                     add("ITEM_MOD_HEALTH_REGEN_SHORT", base)
                 elif aura == AURA_PERIODIC_HEAL and period > 0 and dur > 0:
                     out["h"] = out.get("h", 0) + base * (dur // period)
-                elif aura in (AURA_PERIODIC_TRIGGER, AURA_PERIODIC_TRIGGER_2, AURA_PERIODIC_TRIGGER_VALUE) and trig != "0":
+                elif aura in (AURA_PERIODIC_TRIGGER, AURA_PERIODIC_TRIGGER_2) and trig != "0":
                     out["triggered"] = True
                     self.read_spell(trig, out, depth + 1, seen)
+                elif aura == AURA_PERIODIC_TRIGGER_VALUE and trig != "0":
+                    out["triggered"] = True
+                    self.read_spell(trig, out, depth + 1, seen, value=base)
 
     def read_enchant(self, enchant_id, out, depth, seen):
         en = self.enchant.get(enchant_id)
