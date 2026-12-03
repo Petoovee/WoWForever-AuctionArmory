@@ -87,9 +87,7 @@ Retry = ns.Debounce(0.5, function() ns.Send("ARROWS_CHANGED") end)
 
 ns.Listen("SCALES_CHANGED", Changed)
 ns.Listen("SCORER_READY", Changed)
-ns.Listen("CARD_CHANGED", function(key)
-	if key == ns.Roster.MyKey() then Changed() end
-end)
+ns.Listen("CARD_CHANGED", Changed)
 ns.On("PLAYER_LEVEL_UP", function() Changed() end)
 ns.On("SKILL_LINES_CHANGED", function() Changed() end)
 ns.On("PLAYER_EQUIPMENT_CHANGED", function() Changed() end)

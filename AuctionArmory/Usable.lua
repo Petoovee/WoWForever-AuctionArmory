@@ -1,7 +1,7 @@
 -- AuctionArmory: Usable
--- Reading an item's tooltip lines: can it be used now, later (level only), once a weapon
--- kind is trained, or not at all; for the played character (red lines) or a card (what the
--- card knows). Also the tooltip facts others need: "Use:" text and uniqueness.
+-- Reading an item's tooltip lines: can the played character use it now, later (level only),
+-- once a weapon kind is trained, or not at all (its red lines). Also the tooltip facts others
+-- need: "Use:" text and uniqueness.
 
 local _, ns = ...
 local U = {}
@@ -51,54 +51,30 @@ local function Lines(link)
 end
 U.Lines = Lines
 
-local function Localized(classFile)
-	local m = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classFile]
-	local f = LOCALIZED_CLASS_NAMES_FEMALE and LOCALIZED_CLASS_NAMES_FEMALE[classFile]
-	return m, f
-end
-
-local function ListHas(list, ...)
-	for i = 1, select("#", ...) do
-		local name = select(i, ...)
-		if name then
-			for part in list:gmatch("[^,]+") do
-				if strtrim(part) == name then return true end
-			end
-		end
-	end
-	return false
-end
-
-local cache = {}   -- link .. "\0" .. card key .. level -> verdict, why
+local cache = {}   -- link .. "\0" .. level -> verdict, why
 ns.Listen("CARD_CHANGED", function() wipe(cache) end)
-ns.Listen("TARGET_CHANGED", function() wipe(cache) end)
 
--- Can the character of `card` use the item?
+-- Can the played character use the item? `card` is its card.
 -- Returns verdict, why:
 --   "now"        nothing in the way
 --   "later"      only its level is short (why = the level asked for)
 --   "untrained"  only a weapon kind it can train and hasn't (why = the weapon subclass)
 --   "no"         anything else (why = a word: "class", "race", "skill", "reputation", "kind", "unique")
 --   nil          the client can't say yet
-function U.Judge(link, card, isMe)
+function U.Judge(link, card)
 	if not link or not card then return nil end
-	local key = link .. "\0" .. tostring(card.key) .. (card.level or 0)
+	local key = link .. "\0" .. (card.level or 0)
 	local hit = cache[key]
 	if hit then return hit[1], hit[2] end
 	local lines = Lines(link)
 	if not lines then return nil end
 	local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
-	local verdict, why
-	if isMe then
-		verdict, why = U.JudgeLines(lines, card, classID, subClassID)
-	else
-		verdict, why = U.JudgeCard(lines, card, link, classID, subClassID)
-	end
+	local verdict, why = U.JudgeLines(lines, card, classID, subClassID)
 	cache[key] = { verdict, why }
 	return verdict, why
 end
 
--- The played character: any red line means no, but for a level or an untrained weapon.
+-- Any red line means no, but for a level or an untrained weapon.
 function U.JudgeLines(lines, card, classID, subClassID)
 	local level, kind, other
 	for _, l in ipairs(lines) do
@@ -126,30 +102,6 @@ function U.JudgeLines(lines, card, classID, subClassID)
 	if level and kind then return "no", "level" end
 	if level then return "later", level end
 	if kind then return "untrained", subClassID end
-	return "now"
-end
-
--- Another character: the same lines judged from what its card knows.
-function U.JudgeCard(lines, card, link, classID, subClassID)
-	local level = select(5, C_Item.GetItemInfo(link)) or 0
-	local wields = ns.Roster.Wields(card, classID, subClassID)
-	if wields == "no" then return "no", "kind" end
-	local male, female = Localized(card.class)
-	for _, l in ipairs(lines) do
-		local text = l.left
-		local classes = text:match(CLASSES)
-		if classes and not ListHas(classes, male, female) then return "no", "class" end
-		local races = text:match(RACES)
-		if races and not ListHas(races, card.raceName) then return "no", "race" end
-		-- A profession or a reputation the card does not know about.
-		if text:match(SKILL) and not text:match(LEVEL) then return "no", "skill" end
-		if text:match(REPUTATION) then return "no", "reputation" end
-	end
-	if level > (card.level or 0) then
-		if wields == "untrained" then return "no", "level" end
-		return "later", level
-	end
-	if wields == "untrained" then return "untrained", subClassID end
 	return "now"
 end
 

@@ -1,8 +1,8 @@
 -- AuctionArmory_Pawn
 -- AuctionArmory's scorer for Pawn: loaded on demand by AuctionArmory when it is the chosen
 -- scorer, and handed over with AuctionArmory.RegisterScorer. Everything that touches Pawn
--- lives here: the guarded wrapper, scales per character, item value, stat-set value and its
--- name table, weapon options, the bag-arrow rule, the change watcher, tooltip muting.
+-- lives here: the guarded wrapper, the character's scales and the default one, item value,
+-- stat-set value and its name table, weapon options, the bag-arrow rule, the change watcher.
 -- What a scorer gives is listed at the top of AuctionArmory's Scorer.lua.
 
 local API = AuctionArmory
@@ -17,7 +17,7 @@ local P = { label = "Pawn" }
 local NAMES = {
 	"PawnIsReady", "PawnGetAllScalesEx", "PawnGetItemData", "PawnGetSingleValueFromItem",
 	"PawnGetItemValue", "PawnCanItemHaveStats", "PawnShouldItemLinkHaveUpgradeArrow",
-	"PawnResetTooltips", "PawnFindScaleForSpec",
+	"PawnResetTooltips",
 }
 
 local function Fn(name)
@@ -56,7 +56,7 @@ function P.ScaleLabel(name)
 end
 
 ---------------------------------------------------------------------------------------------
--- Scales per character
+-- The character's scales
 ---------------------------------------------------------------------------------------------
 
 local function SortedByLabel(list)
@@ -64,43 +64,30 @@ local function SortedByLabel(list)
 	return list
 end
 
--- The scales a character can be scored on, as the scale field offers them.
---   For the character being played: the scales Pawn shows.
---   For another: the scales Pawn's notes say it has switched on; with no notes, its class's.
-function P.ScalesFor(card, isMe)
-	local scales = Scales()
-	if not scales then return {} end
+-- The scales the played character can be scored on: the ones Pawn shows (switched on in
+-- Pawn's Scale tab), by name.
+function P.ScalesFor(card)
 	local out = {}
-	if isMe then
-		local ok, all = Call("PawnGetAllScalesEx")
-		if ok and type(all) == "table" then
-			for _, s in ipairs(all) do
-				if s.IsVisible then out[#out + 1] = s.Name end
-			end
-		end
-		return SortedByLabel(out)
-	end
-	for name, scale in pairs(scales) do
-		local opts = type(scale.PerCharacterOptions) == "table" and scale.PerCharacterOptions[card.key]
-		if type(opts) == "table" and opts.Visible then out[#out + 1] = name end
-	end
-	if #out == 0 then
-		for name, scale in pairs(scales) do
-			if scale.ClassID and scale.ClassID == card.classID and (not scale.Provider or scale.ProviderActive) then
-				out[#out + 1] = name
-			end
+	local ok, all = Call("PawnGetAllScalesEx")
+	if ok and type(all) == "table" then
+		for _, s in ipairs(all) do
+			if s.IsVisible and P.ScaleExists(s.Name) then out[#out + 1] = s.Name end
 		end
 	end
 	return SortedByLabel(out)
 end
 
--- The scale to use when none was chosen in the scale field: Pawn's scale for the talent
--- tree the character has the most points in. (AuctionArmory falls back to the first of
--- its scales.)
+-- The scale to use when none was chosen in the scale field: of the scales Pawn shows, the
+-- first (by name) made for the talent tree the character has the most points in. Pawn's own
+-- PawnFindScaleForSpec is not asked: with two providers for a tree (Pawn's stock scales and
+-- Pawn Forever's) it answers with either, as its table walk happens to go.
+-- (AuctionArmory falls back to the first of the scales.)
 function P.DefaultScale(card)
-	if card.classID and card.tree then
-		local ok, name = Call("PawnFindScaleForSpec", card.classID, card.tree)
-		if ok and P.ScaleExists(name) then return name end
+	if not (card and card.classID and card.tree) then return nil end
+	local scales = Scales()
+	for _, name in ipairs(P.ScalesFor(card)) do
+		local scale = scales and scales[name]
+		if scale and scale.ClassID == card.classID and scale.SpecID == card.tree then return name end
 	end
 	return nil
 end
@@ -254,22 +241,6 @@ function P.IsUpgrade(link)
 	local ok, yes = Call("PawnShouldItemLinkHaveUpgradeArrow", link, false)
 	if not ok then return nil end
 	return yes
-end
-
----------------------------------------------------------------------------------------------
--- Tooltip muting
----------------------------------------------------------------------------------------------
-
--- Runs fn() with Pawn's tooltip lines switched off, and always switches them back.
-function P.Muted(fn)
-	if type(PawnCommon) ~= "table" then return fn() end
-	local upgrades, valuesForUpgradesOnly = PawnCommon.ShowUpgradesOnTooltips, PawnCommon.ShowValuesForUpgradesOnly
-	PawnCommon.ShowUpgradesOnTooltips = false
-	PawnCommon.ShowValuesForUpgradesOnly = true
-	local ok, err = pcall(fn)
-	PawnCommon.ShowUpgradesOnTooltips = upgrades
-	PawnCommon.ShowValuesForUpgradesOnly = valuesForUpgradesOnly
-	if not ok then error(err, 0) end
 end
 
 ---------------------------------------------------------------------------------------------

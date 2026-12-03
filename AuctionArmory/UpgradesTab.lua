@@ -61,28 +61,23 @@ local shownOnce = false
 -- Rows
 ---------------------------------------------------------------------------------------------
 
-local function Muted(card, fn)
-	if card and not ns.Roster.IsMe(card) then ns.Scorer.Muted(fn) else fn() end
-end
-
 local function RowTooltip(rowFrame)
 	local line = rowFrame.line
 	if not line or not line.row then return end
 	local r = line.row
 	local o = r.offer
-	local card = current.card
 	GameTooltip:SetOwner(rowFrame, "ANCHOR_RIGHT")
-	Muted(card, function() GameTooltip:SetHyperlink(o.link) end)
+	GameTooltip:SetHyperlink(o.link)
 	if o.craft then ns.CraftBox.AddCost(GameTooltip, o.craft) end
 	GameTooltip:Show()
 
-	-- The worn item it replaces beside it (the alt's item when the list is for an alt).
+	-- The worn item it replaces beside it.
 	local replaced = current.snap and current.snap.slots[r.slot]
 	if replaced and replaced.link and ShoppingTooltip1 then
 		ShoppingTooltip1:SetOwner(GameTooltip, "ANCHOR_NONE")
 		ShoppingTooltip1:ClearAllPoints()
 		ShoppingTooltip1:SetPoint("TOPLEFT", GameTooltip, "TOPRIGHT", 4, 0)
-		Muted(card, function() ShoppingTooltip1:SetHyperlink(replaced.link) end)
+		ShoppingTooltip1:SetHyperlink(replaced.link)
 		ShoppingTooltip1:Show()
 	end
 end
@@ -116,9 +111,9 @@ local function MakeRow(row)
 			row.buy = W.Button(row, "Buy", col.width - 6, 18, function(self)
 				local r = self:GetParent().line and self:GetParent().line.row
 				if r and r.offer.craft then
-					ns.CraftBox.Open(r, current.card)
+					ns.CraftBox.Open(r)
 				elseif r then
-					ns.BuyBox.Gear(r, current.card)
+					ns.BuyBox.Gear(r)
 				end
 			end)
 			row.buy:SetPoint("LEFT", x + 2, 0)
@@ -237,7 +232,7 @@ local function Status()
 	if not ns.Scorer.Ready() then
 		text = ns.Scorer.Problem()
 	elseif not current.scale then
-		text = ns.Scorer.Label() .. " has no scale for " .. (card and card.key or "this character") .. "."
+		text = ns.Scorer.Label() .. " has no scale for this character. Switch one on in Pawn's Scale tab."
 	else
 		text = ns.Scan.Status() or ns.Crafts.Status() or ns.Prices.Status()
 		if text then color = "amber" end
@@ -280,9 +275,8 @@ end
 
 local function Rebuild()
 	if not frame or not frame:IsShown() then return end
-	local card = ns.Roster.Target()
-	local isMe = ns.Roster.IsMe(card)
-	local scale = card and ns.Scorer.Ready() and ns.Scorer.ScaleFor(card, isMe) or nil
+	local card = ns.Roster.Me()
+	local scale = card and ns.Scorer.Ready() and ns.Scorer.ScaleFor(card) or nil
 	current.card, current.scale = card, scale
 	T.UpdateScaleField()
 	filterField:SetLabel("Filters")
@@ -296,9 +290,9 @@ local function Rebuild()
 		T.Refresh()
 		return
 	end
-	-- Rows the last scan didn't read (it stopped below this character's level, didn't ask for
+	-- Rows the last scan didn't read (it stopped below the character's level, didn't ask for
 	-- a kind it wears, or started above its level floor): a new scan. Otherwise, for another
-	-- character or another scale, the rows read already are scored again.
+	-- scale, the rows read already are scored again.
 	local who, whoScale = ns.Scan.Who()
 	if ns.Scan.HasResults() and not ns.Scan.Running() and not ns.Scan.Covers(card) then
 		ns.Scan.Start(card, scale)
@@ -325,15 +319,13 @@ end
 T.Rebuild = ns.Debounce(0.1, Rebuild)
 
 ---------------------------------------------------------------------------------------------
--- The scale field: whom the lists are for and on which scale
+-- The scale field: which scale the lists are scored on
 ---------------------------------------------------------------------------------------------
 
 -- The scale field's text for a card and scale.
 function T.ScaleLabel(card, scale)
 	if not card then return "" end
-	local label = scale and ns.Scorer.ScaleLabel(scale) or "No scale"
-	if not ns.Roster.IsMe(card) then label = (card.name or card.key) .. ": " .. label end
-	return label
+	return scale and ns.Scorer.ScaleLabel(scale) or "No scale"
 end
 
 function T.UpdateScaleField()
@@ -347,24 +339,19 @@ end
 
 -- The scale field's menu, shared with the Consumables tab.
 function T.FillScaleMenu(menu)
-	local target = ns.Roster.Target()
-	for _, card in ipairs(ns.Roster.All()) do
-		local isMe = ns.Roster.IsMe(card)
-		local scales = ns.Scorer.ScalesFor(card, isMe)
-		menu:Heading(card.key .. (isMe and " (you)" or ""))
-		if #scales == 0 then
-			menu:Tick("|cff8c8780No scale|r", false, function() end, { dim = true })
-		end
-		local chosen = ns.Scorer.ScaleFor(card, isMe)
-		for _, scale in ipairs(scales) do
-			menu:Choice(ns.Scorer.ScaleLabel(scale), card == target and scale == chosen, function()
-				card.scale = scale
-				ns.Roster.SetTarget(card.key)
-				W.CloseMenu()
-				T.Rebuild()
-			end)
-		end
-		menu:Gap()
+	local card = ns.Roster.Me()
+	if not card then return end
+	local scales = ns.Scorer.ScalesFor(card)
+	if #scales == 0 then
+		menu:Tick("|cff8c8780No scale|r", false, function() end, { dim = true })
+	end
+	local chosen = ns.Scorer.ScaleFor(card)
+	for _, scale in ipairs(scales) do
+		menu:Choice(ns.Scorer.ScaleLabel(scale), scale == chosen, function()
+			card.scale = scale
+			W.CloseMenu()
+			ns.Send("SCALE_CHOSEN")
+		end)
 	end
 end
 
@@ -396,7 +383,7 @@ local function Create()
 	local settings = W.Button(frame, "Settings", 74, 22, function() ns.Settings.Open() end)
 	settings:SetPoint("TOPRIGHT", -12, -12)
 	scanButton = W.Button(frame, "Scan", 90, 22, function()
-		local card = ns.Roster.Target()
+		local card = ns.Roster.Me()
 		local scale = current.scale
 		if card and scale then ns.Scan.Start(card, scale) end
 		T.Rebuild()
@@ -434,7 +421,7 @@ local function Create()
 		if not shownOnce and not ns.Scan.Running() then
 			shownOnce = true
 			C_Timer.After(0.2, function()
-				local card = ns.Roster.Target()
+				local card = ns.Roster.Me()
 				if frame:IsShown() and card and current.scale and not ns.Scan.HasResults() then
 					ns.Scan.Start(card, current.scale)
 					T.Rebuild()
@@ -466,8 +453,8 @@ ns.On("AUCTION_HOUSE_SHOW", function()
 	MakeTab()
 end)
 
-for _, message in ipairs({ "OFFERS_CHANGED", "FILTERS_CHANGED", "GEAR_CHANGED", "TARGET_CHANGED",
-	"SCALES_CHANGED", "SCORER_READY", "SCORER_CHANGED", "CARDS_CHANGED", "BUDGET_CHANGED", "PURCHASED",
+for _, message in ipairs({ "OFFERS_CHANGED", "FILTERS_CHANGED", "GEAR_CHANGED", "SCALE_CHOSEN",
+	"SCALES_CHANGED", "SCORER_READY", "SCORER_CHANGED", "CARD_CHANGED", "BUDGET_CHANGED", "PURCHASED",
 	"CRAFTS_CHANGED" }) do
 	ns.Listen(message, function() T.Rebuild() end)
 end

@@ -54,8 +54,8 @@ function B.Busy() return step ~= nil end
 ---------------------------------------------------------------------------------------------
 
 -- Buys the offer at its buyout. done(ok, why).
---   forKey  the character it is bought for (written down as bought); nil for a consumable
-function B.Auction(offer, forKey, done)
+--   gear  true for gear (written down as bought); nil for a consumable
+function B.Auction(offer, gear, done)
 	if not offer.auctionID or not offer.buyout then
 		if done then done(false, "no auction") end
 		return
@@ -70,8 +70,8 @@ function B.Auction(offer, forKey, done)
 	Queue.Hold(true)
 	Wait("auction", function(ok, why)
 		if ok then
-			if forKey then ns.Bought.Add(offer.link, forKey) end
-			ns.Send("PURCHASED", offer, forKey)
+			if gear then ns.Bought.Add(offer.link) end
+			ns.Send("PURCHASED", offer, gear)
 		end
 		if done then done(ok, why) end
 	end, true, { auctionID = offer.auctionID })

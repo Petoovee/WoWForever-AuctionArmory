@@ -132,13 +132,12 @@ end
 -- Gear
 ---------------------------------------------------------------------------------------------
 
--- Opens the box for a row's offer, bought for the card's character.
-function BB.Gear(row, card)
+-- Opens the box for a row's offer.
+function BB.Gear(row)
 	local offer = row.offer
 	local b = Box()
 	Reset(b)
-	local me = ns.Roster.IsMe(card)
-	b.title:SetText(me and "BUY" or ("BUY FOR " .. (card.name or card.key):upper()))
+	b.title:SetText("BUY")
 	b.link = offer.link
 	b.icon:SetTexture(offer.icon)
 	b.name:SetText(W.QualityName(offer.name, offer.quality))
@@ -168,7 +167,7 @@ function BB.Gear(row, card)
 		b.ok:Enable()
 		b.ok:SetScript("OnClick", function()
 			-- The purchase first (see Buy.Auction), the box after.
-			ns.Buy.Auction(offer, card.key, function(ok, why)
+			ns.Buy.Auction(offer, true, function(ok, why)
 				b.cancel:Enable()
 				if ok then
 					ns.Prices.After(offer)

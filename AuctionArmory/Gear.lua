@@ -1,6 +1,6 @@
 -- AuctionArmory: Gear
--- The gear snapshot: the worn items (plus the bought ones on their way) scored on a scale,
--- for the played character or a card. Also an item's facts, read once from its link.
+-- The gear snapshot: the played character's worn items (plus the ones bought here and not
+-- put on yet) scored on a scale. Also an item's facts, read once from its link.
 
 local _, ns = ...
 local G = {}
@@ -45,31 +45,30 @@ end
 -- The snapshot
 ---------------------------------------------------------------------------------------------
 
-local cache = {}   -- card key -> { scale, snap, missing }
+local cache   -- { scale, hands, snap, missing }
 
-local function Invalidate(key)
-	if key then cache[key] = nil else wipe(cache) end
-	ns.Send("GEAR_CHANGED", key)
+local function Invalidate()
+	cache = nil
+	ns.Send("GEAR_CHANGED")
 end
 
--- The snapshot of what the card's character wears, scored on `scale`.
+-- The snapshot of what the played character wears, scored on `scale`. `card` is its card.
 -- Returns snap, missing (how many items are still loading; they score 0 until they arrive).
 function G.Snapshot(card, scale)
 	if not card or not scale then return nil, 0 end
-	local hit = cache[card.key]
+	local hit = cache
 	if hit and hit.scale == scale and hit.hands == card.filters.hands then return hit.snap, hit.missing end
 
-	local isMe = ns.Roster.IsMe(card)
 	local slots, missing = {}, 0
 	for _, slot in ipairs(GEAR_SLOTS) do
-		local link = isMe and GetInventoryItemLink("player", slot) or ns.Roster.Worn(card, slot)
+		local link = GetInventoryItemLink("player", slot)
 		if link then
 			local item = G.Item(link, scale)
 			if item then
 				slots[slot] = item
 			else
 				missing = missing + 1
-				ns.WhenItemLoaded(link, function() Invalidate(card.key) end)
+				ns.WhenItemLoaded(link, function() Invalidate() end)
 				local facts = G.Facts(link)
 				slots[slot] = { link = link, itemID = ns.ItemID(link), score = 0,
 					equipLoc = facts and facts.equipLoc or select(4, C_Item.GetItemInfoInstant(link)) }
@@ -85,8 +84,8 @@ function G.Snapshot(card, scale)
 	}
 	snap = ns.Compare.Normalize(snap)
 
-	-- Bought but not worn yet: counts as worn by the character it was bought for.
-	for _, entry in ipairs(ns.Bought.For(card.key)) do
+	-- Bought but not worn yet: counts as worn.
+	for _, entry in ipairs(ns.Bought.Mine()) do
 		local item = G.Item(entry.link, scale)
 		if item then
 			item.bought = entry
@@ -94,11 +93,11 @@ function G.Snapshot(card, scale)
 			if best and ns.Compare.IsUpgrade(best) then snap = ns.Compare.Apply(snap, item, best) end
 		else
 			missing = missing + 1
-			ns.WhenItemLoaded(entry.link, function() Invalidate(card.key) end)
+			ns.WhenItemLoaded(entry.link, function() Invalidate() end)
 		end
 	end
 
-	cache[card.key] = { scale = scale, hands = card.filters.hands, snap = snap, missing = missing }
+	cache = { scale = scale, hands = card.filters.hands, snap = snap, missing = missing }
 	return snap, missing
 end
 
@@ -108,8 +107,7 @@ function G.Replaced(snap, slot)
 	return item and item.link
 end
 
-ns.Listen("CARD_CHANGED", function(key) Invalidate(key) end)
+ns.Listen("CARD_CHANGED", function() Invalidate() end)
 ns.Listen("SCALES_CHANGED", function() Invalidate() end)
 ns.Listen("SCORER_READY", function() Invalidate() end)
 ns.Listen("BOUGHT_CHANGED", function() Invalidate() end)
-ns.Listen("CARDS_CHANGED", function() Invalidate() end)

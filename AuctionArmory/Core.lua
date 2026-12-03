@@ -12,10 +12,9 @@ ns.TITLE = "AuctionArmory"
 ---------------------------------------------------------------------------------------------
 
 local ACCOUNT_DEFAULTS = {
-	version = 2,
-	cards = {},         -- character cards by full name (Roster)
+	version = 3,
+	cards = {},         -- each character's card, by full name (Roster)
 	bought = {},        -- gear bought here and not yet worn (Bought)
-	target = nil,       -- whom the lists are for; nil is the character being played
 	arrows = true,      -- bag arrows on or off
 	upgrades = {        -- the buyer's filters on the Upgrades tab
 		afford = false,
@@ -260,6 +259,17 @@ ns.On("ADDON_LOADED", function(_, name)
 			if type(f) == "table" then f.levelsOn, f.levels = nil, nil end
 		end
 		ns.db.version = 2
+	end
+	-- Version 3: no lists for alts and no mail helper. Gear bought for another character
+	-- and the "lists are for" choice go.
+	if ns.db.version < 3 then
+		for i = #ns.db.bought, 1, -1 do
+			local e = ns.db.bought[i]
+			if type(e) ~= "table" or (e.by and e.by ~= e.to) then table.remove(ns.db.bought, i)
+			else e.by, e.sent = nil, nil end
+		end
+		ns.db.target = nil
+		ns.db.version = 3
 	end
 	ns.char = AuctionArmoryCharDB
 	ns.Send("DB_READY")

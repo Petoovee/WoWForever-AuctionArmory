@@ -1,10 +1,9 @@
 -- AuctionArmory: Bought
--- One account-wide record of gear bought here and not yet worn, each entry saying which
--- character it is for. Gear counts it as worn; the mail helper sends it.
---   entry = { link, itemID, to = card key, by = buyer's key, at = time(), sent = time() or nil }
+-- One record of gear bought here and not yet worn, kept account-wide with each entry saying
+-- which character bought it. Gear counts the played character's entries as worn.
+--   entry = { link, itemID, to = the buyer's key, at = time() }
 -- An entry is cleared when that character wears the item, or when the item is clearly gone:
--- not in that character's bags, bank or mail once the game has listed them (after the entry
--- was made or sent).
+-- not in its bags, bank or mail once the game has listed them (after the entry was made).
 
 local _, ns = ...
 local B = {}
@@ -14,51 +13,23 @@ local function List() return ns.db and ns.db.bought or {} end
 
 local function Changed() ns.Send("BOUGHT_CHANGED") end
 
-function B.Add(link, toKey)
-	if not link or not toKey then return end
+-- Writes down gear the played character just bought.
+function B.Add(link)
+	local me = ns.Roster.MyKey()
+	if not link or not me then return end
 	local list = List()
-	list[#list + 1] = { link = link, itemID = ns.ItemID(link), to = toKey, by = ns.Roster.MyKey(), at = time() }
+	list[#list + 1] = { link = link, itemID = ns.ItemID(link), to = me, at = time() }
 	Changed()
 end
 
--- The entries for a character, oldest first.
-function B.For(key)
-	local out = {}
-	for _, e in ipairs(List()) do
-		if e.to == key then out[#out + 1] = e end
-	end
-	return out
-end
-
--- Entries the played character holds for others, not sent yet.
-function B.ToSend()
+-- The played character's entries, oldest first.
+function B.Mine()
 	local me = ns.Roster.MyKey()
 	local out = {}
 	for _, e in ipairs(List()) do
-		if e.to ~= me and e.by == me and not e.sent then out[#out + 1] = e end
+		if e.to == me then out[#out + 1] = e end
 	end
 	return out
-end
-
-function B.MarkSent(entry)
-	entry.sent = time()
-	Changed()
-end
-
-function B.Remove(entry)
-	local list = List()
-	for i = #list, 1, -1 do
-		if list[i] == entry then table.remove(list, i) end
-	end
-	Changed()
-end
-
-function B.ForgetCharacter(key)
-	local list = List()
-	for i = #list, 1, -1 do
-		if list[i].to == key then table.remove(list, i) end
-	end
-	Changed()
 end
 
 ---------------------------------------------------------------------------------------------
@@ -114,19 +85,6 @@ local function ReadMail()
 	if not total or total <= n then listed.mail = time() end
 end
 
--- Is the bought item in this character's bags (not worn)? bag, slot of a copy, or nil.
--- `taken` keeps one copy from answering for two entries.
-function B.FindInBags(entry, taken)
-	for bag = 0, NUM_BAGS do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
-			local key = bag .. ":" .. slot
-			if not (taken and taken[key]) and C_Container.GetContainerItemID(bag, slot) == entry.itemID then
-				return bag, slot
-			end
-		end
-	end
-end
-
 -- Clears the played character's entries that are worn or clearly gone.
 local function Sweep()
 	local me = ns.Roster.MyKey()
@@ -142,7 +100,7 @@ local function Sweep()
 	for i = #list, 1, -1 do
 		local e = list[i]
 		if e.to == me then
-			local since = e.sent or e.at or 0
+			local since = e.at or 0
 			if worn[e.itemID] and worn[e.itemID] > 0 then
 				worn[e.itemID] = worn[e.itemID] - 1
 				table.remove(list, i)

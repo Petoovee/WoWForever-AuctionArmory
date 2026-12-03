@@ -81,9 +81,7 @@ local function MakeRow(row)
 		local line = self.line
 		if not line or not line.row then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		local card = current.card
-		local function Set() GameTooltip:SetHyperlink(line.row.link) end
-		if card and not ns.Roster.IsMe(card) then ns.Scorer.Muted(Set) else Set() end
+		GameTooltip:SetHyperlink(line.row.link)
 		GameTooltip:Show()
 	end)
 	row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -157,13 +155,10 @@ local function Status()
 	local text, color = ns.ConsumableScan.Status(), "amber"
 	if not text then
 		color = "dim"
-		local who = ns.ConsumableScan.Who()
 		if not ns.Scorer.Ready() then
 			text = ns.Scorer.Problem()
 		elseif not ns.ConsumableScan.Rows() then
 			text = "Press Scan to search the auction house."
-		elseif who ~= current.card then
-			text = "This list was made for " .. (who and who.key or "someone else") .. ". Scan again for " .. current.card.key .. "."
 		elseif view then
 			local n = 0
 			for _, g in ipairs(view.groups) do n = n + #g.rows end
@@ -184,8 +179,8 @@ end
 
 local function Rebuild()
 	if not frame or not frame:IsShown() then return end
-	local card = ns.Roster.Target()
-	local scale = card and ns.Scorer.Ready() and ns.Scorer.ScaleFor(card, ns.Roster.IsMe(card)) or nil
+	local card = ns.Roster.Me()
+	local scale = card and ns.Scorer.Ready() and ns.Scorer.ScaleFor(card) or nil
 	current.card, current.scale = card, scale
 	scaleField:SetLabel(ns.UpgradesTab.ScaleLabel(card, scale))
 	activeText:SetText(ns.Filters.ConsumablesActive())
@@ -217,7 +212,7 @@ end
 CT.Rebuild = ns.Debounce(0.1, Rebuild)
 
 local function Scan()
-	local card = ns.Roster.Target()
+	local card = ns.Roster.Me()
 	if card then ns.ConsumableScan.Start(card) end
 	CT.Rebuild()
 end
@@ -297,8 +292,8 @@ ns.On("AUCTION_HOUSE_SHOW", function()
 	MakeTab()
 end)
 
-for _, message in ipairs({ "CONSUMABLES_CHANGED", "FILTERS_CHANGED", "TARGET_CHANGED", "SCALES_CHANGED",
-	"SCORER_READY", "SCORER_CHANGED", "CARDS_CHANGED", "PURCHASED" }) do
+for _, message in ipairs({ "CONSUMABLES_CHANGED", "FILTERS_CHANGED", "SCALE_CHOSEN", "SCALES_CHANGED",
+	"SCORER_READY", "SCORER_CHANGED", "CARD_CHANGED", "PURCHASED" }) do
 	ns.Listen(message, function() CT.Rebuild() end)
 end
 ns.On("PLAYER_MONEY", function() CT.Rebuild() end)

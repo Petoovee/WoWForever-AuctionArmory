@@ -1,7 +1,6 @@
 -- AuctionArmory: ConsumableScan
 -- One browse of the whole Consumables category. A row is kept if the character can use it
--- (no red line; for an alt, nothing its card falls short of) and its tooltip has a "Use:"
--- line. No verify step: consumables are sold by the piece out of one pile, so the browse
+-- (no red line) and its tooltip has a "Use:" line. No verify step: consumables are sold by the piece out of one pile, so the browse
 -- row's lowest price is the price of one piece.
 
 local _, ns = ...
@@ -20,7 +19,6 @@ function CS.Phase() return run.phase end
 function CS.Running() return run.phase == "browse" or run.phase == "read" end
 -- The rows read so far (the list fills while stragglers are still read), nil before a scan.
 function CS.Rows() return (run.phase == "done" or run.phase == "read") and run.kept or nil end
-function CS.Who() return run.card end
 
 function CS.Status()
 	if run.phase == "browse" then return ("Searching the auction house… %d items"):format(#run.order) end
@@ -40,7 +38,7 @@ local function Evaluate(row)
 	local useText = ns.Usable.UseText(link)
 	if useText == nil then return "pending" end
 	if useText == false then return "drop" end
-	local verdict = ns.Usable.Judge(link, run.card, run.isMe)
+	local verdict = ns.Usable.Judge(link, run.card)
 	if verdict == nil then return "pending" end
 	if verdict ~= "now" then return "drop" end
 	local _, _, _, _, _, _, subClassID = C_Item.GetItemInfoInstant(itemID)
@@ -139,7 +137,7 @@ function CS.Start(card)
 	if not ns.Queue.IsOpen() or not card then return false end
 	ns.Queue.Drop("consumables")
 	worker:Hide()
-	run = { phase = "browse", rows = {}, order = {}, kept = {}, card = card, isMe = ns.Roster.IsMe(card) }
+	run = { phase = "browse", rows = {}, order = {}, kept = {}, card = card }
 	local filter = Enum.AuctionHouseFilter
 	ns.Queue.Push({
 		tag = "consumables",

@@ -8,14 +8,13 @@
 -- What a scorer gives (required unless marked optional):
 --   label                          its name in the interface ("Pawn")
 --   Ready()                        true once it can score
---   ScalesFor(card, isMe)          the scale ids the character can be scored on, in menu order
+--   ScalesFor(card)                the scale ids the played character can be scored on, in menu order
 --   ScaleExists(id), ScaleLabel(id)
---   DefaultScale(card, isMe)       optional: the scale to use when none was chosen
+--   DefaultScale(card)             optional: the scale to use when none was chosen
 --   ItemValue(link, scale)         the item's points; nil while it loads; 0 for no record
 --   StatsValue(stats, scale, hasMana)  optional: points for a set of stats (consumables)
 --   WeaponOptions(scale)           optional: { oneHand = bool, twoHand = bool }
 --   IsUpgrade(link)                optional: the bag-arrow rule; nil when it can't say yet
---   Muted(fn)                      optional: runs fn with its own tooltip lines switched off
 -- and tells AuctionArmory when it is ready (ScorerReady) and when its scales changed
 -- (ScoresChanged). A card is plain data: key, class, classID, level, tree, and so on.
 
@@ -148,19 +147,23 @@ function S.ScaleExists(id) return id ~= nil and Call("ScaleExists", id) == true 
 
 function S.ScaleLabel(id) return Call("ScaleLabel", id) or tostring(id) end
 
-function S.ScalesFor(card, isMe)
-	local list = card and Call("ScalesFor", card, isMe)
+function S.ScalesFor(card)
+	local list = card and Call("ScalesFor", card)
 	return type(list) == "table" and list or {}
 end
 
--- The scale a character is scored on: the one chosen for it in the scale field, else the
--- scorer's pick, else the first of its scales.
-function S.ScaleFor(card, isMe)
+-- The scale the character is scored on: the one chosen in the scale field while the scorer
+-- still offers it (a scale switched off in Pawn is not), else the scorer's pick, else the
+-- first of its scales.
+function S.ScaleFor(card)
 	if not card then return nil end
-	if S.ScaleExists(card.scale) then return card.scale end
-	local pick = Call("DefaultScale", card, isMe)
+	local scales = S.ScalesFor(card)
+	local offered = {}
+	for _, id in ipairs(scales) do offered[id] = true end
+	if offered[card.scale] then return card.scale end
+	local pick = Call("DefaultScale", card)
 	if S.ScaleExists(pick) then return pick end
-	return S.ScalesFor(card, isMe)[1]
+	return scales[1]
 end
 
 function S.ItemValue(link, scale)
@@ -183,7 +186,3 @@ end
 
 function S.IsUpgrade(link) return Call("IsUpgrade", link) end
 
-function S.Muted(fn)
-	if S.Has("Muted") then return current.Muted(fn) end
-	return fn()
-end

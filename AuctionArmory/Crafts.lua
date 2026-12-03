@@ -16,7 +16,6 @@
 --                             buy = { { itemID, count, each, total, from }, ... },
 --                             make = { { itemID, count }, ... } }
 --                           (from: "auction", "vendor"; make: materials to make first)
---   Forget(key)             optional: a character was forgotten
 -- and tells AuctionArmory when what it knows changed (CraftsChanged). It asks for the played
 -- character's key with PlayerKey.
 
@@ -71,7 +70,6 @@ local function Call(name, ...)
 end
 
 function C.Has() return crafter ~= nil end
-function C.Forget(key) Call("Forget", key) end
 
 ---------------------------------------------------------------------------------------------
 -- Pricing the materials: one browse of their item classes
@@ -227,7 +225,7 @@ end
 
 -- The craft as an offer, scored for the card on the scale. nil when it can't be worn (or
 -- not yet: its data is still loading, and the list is built again when it comes).
-local function OfferOf(entry, card, scale, isMe)
+local function OfferOf(entry, card, scale)
 	local id = entry.itemID
 	local link = ItemLink(id)
 	if not link then
@@ -242,7 +240,7 @@ local function OfferOf(entry, card, scale, isMe)
 	if not ns.Compare.Handles(facts.equipLoc) then return nil end
 	if facts.reqLevel > (card.level or 0) then return nil end
 	if ns.Roster.Wields(card, facts.classID, facts.subClassID) == "no" then return nil end
-	local verdict = ns.Usable.Judge(link, card, isMe)
+	local verdict = ns.Usable.Judge(link, card)
 	if verdict == nil then
 		Reload()
 		return nil
@@ -269,11 +267,10 @@ function C.Offers(card, scale)
 	local sig = table.concat({ card.key, tostring(scale), version, card.level or 0 }, "|")
 	if cache and cache.sig == sig then return cache.offers, cache.blocked end
 	if sig ~= retrySig then retrySig, retries = sig, 0 end
-	local isMe = ns.Roster.IsMe(card)
 	local offers, blocked = {}, {}
 	local list = Call("Crafts", card, prices)
 	for _, entry in ipairs(type(list) == "table" and list or {}) do
-		local offer = OfferOf(entry, card, scale, isMe)
+		local offer = OfferOf(entry, card, scale)
 		if offer then
 			if entry.cost then offers[#offers + 1] = offer else blocked[#blocked + 1] = offer end
 		end

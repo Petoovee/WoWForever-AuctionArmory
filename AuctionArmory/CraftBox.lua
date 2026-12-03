@@ -16,7 +16,7 @@ local LINE_HEIGHT = 20
 local WIDTH = 480
 
 local box
-local shown        -- { offer, card, parts = { line data } }
+local shown        -- { offer, parts = { line data }, note }
 local engaged      -- a purchase step of ours holds the request queue
 
 local FROM = { auction = "auction house", vendor = "vendor" }
@@ -379,25 +379,20 @@ function CB.Refresh()
 	box:SetHeight(-y + 30 + 48)
 end
 
--- Opens the box for a row's craft, for the card's character.
-function CB.Open(row, card)
+-- Opens the box for a row's craft.
+function CB.Open(row)
 	local offer = row.offer
 	local craft = offer.craft
 	local b = Box()
-	local me = ns.Roster.IsMe(card)
-	local who = card.name or card.key
-	b.title:SetText(me and "CRAFT" or ("MATERIALS FOR " .. who:upper()))
+	b.title:SetText("CRAFT")
 	b.icon:SetTexture(offer.icon)
 	b.name:SetText(W.QualityName(offer.name, offer.quality))
 	b.sub:SetText((craft.profession or "Crafted") .. " · gain " .. ns.GainText(row.gain, row.pct)
 		.. " · net cost " .. W.Money(ns.Results.Net(offer.buyout, offer.sell), 10))
 	local note = "Buy asks the price of what the craft needs; Confirm pays it. Vendor materials are "
 		.. "bought at a vendor. Materials in your bags are not counted."
-	if not me then
-		note = "It binds when made: " .. who .. " has to craft it. Mail the materials over. " .. note
-	end
 	CB.Close()
-	shown = { offer = offer, card = card, parts = Parts(craft, offer.name or "the craft"), note = note }
+	shown = { offer = offer, parts = Parts(craft, offer.name or "the craft"), note = note }
 	b:Show()
 	CB.Refresh()
 end

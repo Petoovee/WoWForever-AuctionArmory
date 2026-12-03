@@ -35,7 +35,6 @@ Sell.lua
 Bags.lua
 BagsEllesmere.lua
 Widgets.lua
-Mail.lua
 Filters.lua
 UpgradesTab.lua
 BudgetStrip.lua

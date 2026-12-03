@@ -1,6 +1,6 @@
 -- AuctionArmory smoke test: loads every file of the TOC, in order, against a small stand-in
 -- for the game, and drives login, a gear scan, price checks, a purchase, the best set,
--- crafts (AuctionArmory_Professions), consumables and the mail helper. It catches load errors, typos and broken wiring; it
+-- crafts (AuctionArmory_Professions), consumables and selling. It catches load errors, typos and broken wiring; it
 -- proves nothing about the real client. Run from the repository's top folder:
 --   lua5.1 tools/smoke.lua
 
@@ -333,7 +333,6 @@ function _G.PawnGetItemValue(stats, _, _, scale)
 end
 function _G.PawnShouldItemLinkHaveUpgradeArrow(link) return (ITEMS[IDOf(link)][7] or 0) > 10 end
 _G.PawnResetTooltips = noop
-function _G.PawnFindScaleForSpec() return "\"Classic\":SHAMAN2" end
 
 -- The auction house.
 local AHF = CreateFrame("Frame", "AuctionHouseFrame")
@@ -537,7 +536,15 @@ local function Check(cond, what)
 	if cond then print("ok   " .. what) else print("FAIL " .. what); errors[#errors + 1] = what end
 end
 
+-- Saved data from version 2: gear bought for an alt and the "lists are for" choice go.
+_G.AuctionArmoryDB = { version = 2, cards = {}, target = "Oxxy Lightgiver", bought = {
+	{ link = "x", itemID = 1, to = "Oxxy Lightgiver", by = "Oxxy Lightgiver", at = 0 },
+	{ link = "y", itemID = 2, to = "Oxxy Lightgiver", by = "Oxxy Mendhand", at = 0, sent = 1 },
+} }
 Fire("ADDON_LOADED", "AuctionArmory")
+Check(#ns.db.bought == 1 and ns.db.bought[1].itemID == 1 and ns.db.bought[1].by == nil and ns.db.target == nil
+	and ns.db.version == 3, "saved data v3: gear bought for another character dropped")
+table.remove(ns.db.bought, 1)
 Fire("ADDON_LOADED", "AuctionArmory_Professions")
 Fire("PLAYER_LOGIN")
 Run(2)
@@ -637,7 +644,7 @@ Run(1)
 
 -- Buy the Fine Cap.
 local cap = names["Fine Cap"]
-ns.BuyBox.Gear({ offer = cap, gain = 5, pct = 50 }, ns.Roster.Me())
+ns.BuyBox.Gear({ offer = cap, gain = 5, pct = 50 })
 Run(1)
 local box
 for _, f in ipairs(frames) do if f.ok and f.cancel and f.qty then box = f end end
@@ -654,33 +661,54 @@ Run(2)
 local set = ns.BudgetStrip.LastSet()
 Check(set and set.b <= 6000 and #set.items > 0, "best set chosen (" .. (set and #set.items or 0) .. " items, " .. (set and set.b or 0) .. "c)")
 
--- An alt list: another card.
-ns.db.cards["Oxxy Lightgiver"] = { key = "Oxxy Lightgiver", name = "Oxxy", last = "Lightgiver", class = "SHAMAN", classID = 7,
-	level = 30, gear = { Link(100) }, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
--- The same level, so the same floor (25): the rows cover it.
-ns.Roster.SetTarget("Oxxy Lightgiver")
-Run(3)
-Check(ns.Scan.Who() and ns.Scan.Who().key == "Oxxy Lightgiver", "rows scored again for the alt")
+-- The row tooltip, with the worn item beside it.
 for _, f in ipairs(frames) do
 	if rawget(f, "line") and f.line.row and f.scripts.OnEnter then f.scripts.OnEnter(f) break end
 end
-Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options restored after an alt tooltip")
-Check(ns.Scan.Stats().rescore == true, "same-class same-level alt only rescores")
-local altCrafts = ns.Crafts.Offers(ns.Roster.Get("Oxxy Lightgiver"), "\"Classic\":SHAMAN2")
-Check(#altCrafts == 0, "an alt with no professions written down crafts nothing")
--- A lower floor than the scan's: gear below level 25 was never asked for, so a new scan.
-ns.db.cards["Oxxy Lowfloor"] = { key = "Oxxy Lowfloor", name = "Oxxy", last = "Lowfloor", class = "SHAMAN", classID = 7,
-	level = 25, gear = {}, weapons = { [4] = true }, armor = { [1] = true, [2] = true }, raceName = "Troll" }
-ns.Roster.SetTarget("Oxxy Lowfloor")
+
+-- The scale field: only the scales Pawn shows. With none chosen, the first shown (by name) for
+-- the character's talent tree; a chosen scale is kept while Pawn shows it.
+local ENH, FOREVER, RESTO = "\"Classic\":SHAMAN2", "\"PawnForever\":SHAMAN2", "\"Classic\":SHAMAN3"
+PawnCommon.Scales[FOREVER] = { LocalizedName = "Enhancement Forever", ClassID = 7, SpecID = 2, Provider = "PawnForever",
+	ProviderActive = true, Values = PawnCommon.Scales[ENH].Values }
+PawnCommon.Scales[RESTO] = { LocalizedName = "Shaman: Restoration", ClassID = 7, SpecID = 3, Provider = "Classic",
+	ProviderActive = true, Values = { Intellect = 1 } }
+local shown = { [ENH] = true, [FOREVER] = true }
+local allScales = _G.PawnGetAllScalesEx
+_G.PawnGetAllScalesEx = function()
+	local out = {}
+	for name in pairs(PawnCommon.Scales) do out[#out + 1] = { Name = name, IsVisible = shown[name] or false } end
+	return out
+end
+local me = ns.Roster.Me()
+local tree, chosen = me.tree, me.scale
+Check(#ns.Scorer.ScalesFor(me) == 2, "scale field: only the scales Pawn shows")
+me.tree, me.scale = 2, nil
+Check(ns.Scorer.ScaleFor(me) == FOREVER, "default: the first shown scale for the tree (" .. tostring(ns.Scorer.ScaleFor(me)) .. ")")
+me.scale = ENH
+Check(ns.Scorer.ScaleFor(me) == ENH, "the chosen scale is kept")
+me.scale = RESTO
+Check(ns.Scorer.ScaleFor(me) == FOREVER, "a chosen scale Pawn doesn't show is passed over")
+PawnCommon.Scales[FOREVER], PawnCommon.Scales[RESTO] = nil, nil
+_G.PawnGetAllScalesEx = allScales
+me.tree, me.scale = tree, chosen
+
+-- A lower level floor than the scan's: gear below level 25 was never asked for, so a new scan.
+ns.db.upgrades.levels = 10
+ns.Send("FILTERS_CHANGED")
 Run(3)
-Check(ns.Scan.Stats().rescore == nil and ns.Scan.Stats().who == "Oxxy Lowfloor", "alt with a lower level floor gets a new scan")
+Check(ns.Scan.Stats().rescore == nil, "a lower level floor gets a new scan")
 Check(ns.Scan.Stats().floor == 20, "new scan asks from level 20")
-ns.db.cards["Oxxy Highlevel"] = { key = "Oxxy Highlevel", name = "Oxxy", last = "Highlevel", class = "SHAMAN", classID = 7,
-	level = 45, gear = {}, weapons = { [4] = true }, armor = { [1] = true, [2] = true, [3] = true }, raceName = "Troll" }
-ns.Roster.SetTarget("Oxxy Highlevel")
+ns.db.upgrades.levels = 5
+ns.Send("FILTERS_CHANGED")
 Run(3)
-Check(ns.Scan.Stats().rescore == nil and ns.Scan.Stats().who == "Oxxy Highlevel", "higher-level alt gets a new scan")
-ns.Roster.SetTarget("Oxxy Mendhand")
+-- A level up past what the scan read: a new scan.
+_G.UnitLevel = function() return 45 end
+Fire("PLAYER_LEVEL_UP")
+Run(3)
+Check(ns.Roster.Me().level == 45 and ns.Scan.Stats().rescore == nil and ns.Scan.Stats().floor == 40, "a level up gets a new scan")
+_G.UnitLevel = function() return 30 end
+Fire("PLAYER_LEVEL_UP")
 Run(6)
 
 -- An order that can't be trusted: the browse reads to the end.
@@ -738,14 +766,14 @@ end
 
 -- The belt's recipe doesn't stack: Buy finds the cheapest auction, Confirm buys it.
 if belt then
-	ns.CraftBox.Open({ offer = belt, gain = 1, pct = 0.1 }, ns.Roster.Me())
+	ns.CraftBox.Open({ offer = belt, gain = 1, pct = 0.1 })
 	local recipeLine
 	for _, f in ipairs(frames) do
 		if rawget(f, "part") and f.part.kind == "recipe" and f:IsShown() then recipeLine = f end
 	end
 	Check(recipeLine and recipeLine.buy:IsShown(), "materials box: the recipe has a Buy button")
 	if recipeLine then
-		local slot1 = _G.BAGS[1]   -- the bought gear the mail helper sends later
+		local slot1 = _G.BAGS[1]   -- the bought cap stays in the bags
 		recipeLine.buy:Click()
 		Run(1)
 		Check(recipeLine.part.quote and recipeLine.part.quote.total == 700, "recipe: cheapest auction found ("
@@ -777,21 +805,6 @@ if elixir then
 	Run(1)
 	Check(elixir.quantity == 4, "consumable bought")
 end
-
--- The mail helper.
-ns.db.bought[1].to = "Oxxy Lightgiver"
-_G.MailFrame = CreateFrame("Frame", "MailFrame")
-_G.SendMailFrame = CreateFrame("Frame", "SendMailFrame")
-_G.SendMailNameEditBox = CreateFrame("EditBox", "SendMailNameEditBox")
-_G.SendMailSubjectEditBox = CreateFrame("EditBox", "SendMailSubjectEditBox")
-_G.GetSendMailItem = function() return nil end
-Fire("MAIL_SHOW")
-Run(1)
-local sendButton
-for _, f in ipairs(frames) do if f.group then sendButton = f end end
-Check(sendButton ~= nil, "mail strip offers a letter")
-if sendButton then sendButton:Click() end
-Check(SendMailNameEditBox:GetText() == "Oxxy Lightgiver", "letter addressed")
 
 -- Selling: the Sell tab lists the gear in the bags, checks what is listed now, and posts.
 ITEMS[400] = { "Bandit Mask", "INVTYPE_HEAD", 4, 2, 20, 1000, 5 }

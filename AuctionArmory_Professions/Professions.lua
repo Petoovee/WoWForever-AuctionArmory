@@ -6,8 +6,8 @@
 -- Crafts.lua.
 --
 -- Here: what each character knows (its professions and their rank, the recipes it has
--- learned), written down while it is played, so lists for an alt work too; and the vendor
--- prices of materials and recipes seen at merchants.
+-- learned), kept per character between sessions, since recipes are only read from the open
+-- profession window; and the vendor prices of materials and recipes seen at merchants.
 
 local ADDON, ns = ...
 local API = AuctionArmory
@@ -268,10 +268,6 @@ function P.Professions(card)
 	end
 	table.sort(out, function(a, b) return a.name < b.name end)
 	return out
-end
-
-function P.Forget(key)
-	if db and key then db.chars[key] = nil end
 end
 
 ---------------------------------------------------------------------------------------------

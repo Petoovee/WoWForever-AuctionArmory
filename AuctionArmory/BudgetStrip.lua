@@ -127,8 +127,8 @@ function BS.Create(parent)
 end
 
 -- Buying lowers the budget by the buyout and the net limit by the net cost.
-ns.Listen("PURCHASED", function(offer, forKey)
-	if not forKey or not BS.Shown() or not offer.buyout then return end
+ns.Listen("PURCHASED", function(offer, gear)
+	if not gear or not BS.Shown() or not offer.buyout then return end
 	local b = ns.db.budget
 	if b.buyout then b.buyout = math.max(0, b.buyout - offer.buyout) end
 	if b.net then b.net = math.max(0, b.net - ns.Results.Net(offer.buyout, offer.sell)) end

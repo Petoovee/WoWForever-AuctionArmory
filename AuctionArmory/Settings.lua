@@ -1,7 +1,7 @@
 -- AuctionArmory: Settings
 -- The settings page, a page in the game's own Settings window (AddOns list), opened from
--- the button on the tabs. It holds the bag-arrow switch, the scorer to use, and the
--- characters on the account, each with a Forget button. Everything else lives on the tabs.
+-- the button on the tabs. It holds the bag-arrow switch and the scorer to use. Everything
+-- else lives on the tabs.
 
 local _, ns = ...
 local S = {}
@@ -9,17 +9,8 @@ ns.Settings = S
 
 local W = ns.Widgets
 local panel, category, arrows
-local rows = {}
 local scorerTicks = {}
-local scorerHeading, scorerNote, reload, charHeading, charNote
-
-local function Ago(t)
-	if not t then return "never" end
-	local d = time() - t
-	if d < 3600 then return "just now" end
-	if d < 86400 then return math.floor(d / 3600) .. " h ago" end
-	return math.floor(d / 86400) .. " days ago"
-end
+local scorerHeading, scorerNote, reload
 
 local function Refresh()
 	if not panel or not panel:IsVisible() then return end
@@ -60,53 +51,6 @@ local function Refresh()
 	scorerNote:ClearAllPoints()
 	scorerNote:SetPoint("TOPLEFT", 16, y - 2)
 	reload:SetShown(switching and true or false)
-	y = y - (switching and 62 or 34)
-
-	charHeading:ClearAllPoints()
-	charHeading:SetPoint("TOPLEFT", 16, y)
-	charNote:ClearAllPoints()
-	charNote:SetPoint("TOPLEFT", charHeading, "BOTTOMLEFT", 0, -4)
-	y = y - 40
-
-	local cards = ns.Roster.All()
-	for _, r in ipairs(rows) do r:Hide() end
-	for i, card in ipairs(cards) do
-		local r = rows[i]
-		if not r then
-			r = CreateFrame("Frame", nil, panel)
-			r:SetHeight(24)
-			r.name = W.Text(r, 13)
-			r.name:SetPoint("LEFT", 4, 0)
-			r.name:SetWidth(220)
-			r.info = W.Text(r, 12, "dim")
-			r.info:SetPoint("LEFT", 230, 0)
-			r.info:SetWidth(260)
-			r.forget = W.Button(r, "Forget", 80, 20, function(self)
-				local key = self:GetParent().key
-				ns.Bought.ForgetCharacter(key)
-				ns.Crafts.Forget(key)
-				ns.Roster.Forget(key)
-				Refresh()
-			end)
-			r.forget:SetPoint("RIGHT", -4, 0)
-			rows[i] = r
-		end
-		r.key = card.key
-		r:ClearAllPoints()
-		r:SetPoint("TOPLEFT", 16, y)
-		r:SetPoint("RIGHT", -16, 0)
-		local isMe = ns.Roster.IsMe(card)
-		r.name:SetText(ns.Roster.Colored(card, card.key) .. (isMe and " |cff8c8780(you)|r" or ""))
-		local bought = #ns.Bought.For(card.key)
-		local className = card.class and LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[card.class] or card.class or "?"
-		r.info:SetText(("Level %s %s · seen %s%s"):format(tostring(card.level or "?"), className,
-			isMe and "now" or Ago(card.seen), bought > 0 and (" · %d bought"):format(bought) or ""))
-		r.forget:SetEnabled(not isMe)
-		r.forget.tip = isMe and "This is the character you are playing." or
-			"Forget this character's card and what was bought for it. Log in with it to write it down again."
-		r:Show()
-		y = y - 26
-	end
 end
 
 local function Create()
@@ -134,10 +78,6 @@ local function Create()
 	reload:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, -6)
 	reload:Hide()
 
-	charHeading = W.Heading(panel, "Characters", 12)
-	charNote = W.Text(panel, 11, "dim")
-	charNote:SetText("A character is written down while it is played. Log in with an alt once to make lists for it.")
-
 	panel:SetScript("OnShow", Refresh)
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
@@ -158,7 +98,5 @@ function S.Open()
 end
 
 ns.Listen("LOGIN", Create)
-ns.Listen("CARDS_CHANGED", Refresh)
-ns.Listen("BOUGHT_CHANGED", Refresh)
 ns.Listen("SCORER_CHANGED", Refresh)
 ns.Listen("SCORER_READY", Refresh)

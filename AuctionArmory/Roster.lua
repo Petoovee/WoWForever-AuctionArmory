@@ -1,7 +1,7 @@
 -- AuctionArmory: Roster
--- Character cards: writing the played one, reading any, forgetting, whom the lists are for.
--- The game only reports on the logged-in character, so an alt has to be logged in once
--- before lists can be made for it.
+-- The played character's card: what the lists need to know about it (level, class, gear,
+-- what it has learned), and its filters and chosen scale. Cards are kept account-wide by
+-- full name, so each character keeps its own filters and scale.
 
 local _, ns = ...
 local R = {}
@@ -58,9 +58,6 @@ local WEAPON_ORDER = { 0, 4, 7, 13, 15, 1, 5, 8, 6, 10, 2, 3, 18, 16, 19 }
 -- Names
 ---------------------------------------------------------------------------------------------
 
-local SEPARATOR = Constants and Constants.CharacterNameSeparatorConsts
-	and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
-
 -- The played character's key: its full name, "First Surname" (Forever has no realms), the
 -- same name Pawn files its per-character notes under (AuctionArmory_Pawn relies on that).
 function R.MyKey()
@@ -68,20 +65,6 @@ function R.MyKey()
 	if not first then return nil end
 	if last and last ~= "" then return first .. " " .. last end
 	return first .. "-" .. (GetRealmName() or "")
-end
-
--- How a letter is addressed to the character of a card.
-function R.Address(card)
-	if card.last and card.last ~= "" then return card.name .. SEPARATOR .. card.last end
-	return card.name
-end
-
--- The card's full name in its class color.
-function R.Colored(card, text)
-	text = text or card.key
-	local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[card.class or ""]
-	if color and color.colorStr then return "|c" .. color.colorStr .. text .. "|r" end
-	return text
 end
 
 ---------------------------------------------------------------------------------------------
@@ -98,14 +81,7 @@ local FILTER_DEFAULTS = {
 
 local function Cards() return ns.db and ns.db.cards or {} end
 
-function R.Get(key)
-	local card = key and Cards()[key]
-	if card then
-		card.filters = ns.Fill(type(card.filters) == "table" and card.filters or {}, FILTER_DEFAULTS)
-	end
-	return card
-end
-
+-- The played character's card, made the first time it is asked for.
 function R.Me()
 	local key = R.MyKey()
 	if not key or not ns.db then return nil end
@@ -114,50 +90,16 @@ function R.Me()
 		card = { key = key, gear = {} }
 		Cards()[key] = card
 	end
-	return R.Get(key)
+	card.filters = ns.Fill(type(card.filters) == "table" and card.filters or {}, FILTER_DEFAULTS)
+	return card
 end
 
 -- The lowest required level the lists take for the card's character, or nil for no limit.
--- "Gear at most N levels below" is the same N for every character (an account setting).
+-- "Gear at most N levels below" is an account setting.
 function R.Floor(card)
 	local u = ns.db and ns.db.upgrades
 	if not (u and u.levelsOn and u.levels) then return nil end
 	return math.max(1, (card.level or 1) - u.levels)
-end
-
-function R.IsMe(card) return card ~= nil and card.key == R.MyKey() end
-
--- Every card, the played one first, then by name.
-function R.All()
-	local me = R.MyKey()
-	local list = {}
-	for key in pairs(Cards()) do list[#list + 1] = R.Get(key) end
-	table.sort(list, function(a, b)
-		if (a.key == me) ~= (b.key == me) then return a.key == me end
-		return a.key < b.key
-	end)
-	return list
-end
-
-function R.Forget(key)
-	if not key or key == R.MyKey() then return end
-	Cards()[key] = nil
-	if ns.db.target == key then ns.db.target = nil end
-	ns.Send("CARDS_CHANGED")
-	ns.Send("TARGET_CHANGED")
-end
-
--- Whom the lists are for: a card. The played character unless another was picked.
-function R.Target()
-	local card = ns.db and ns.db.target and R.Get(ns.db.target)
-	return card or R.Me()
-end
-
-function R.SetTarget(key)
-	if key == R.MyKey() then key = nil end
-	if ns.db.target == key then return end
-	ns.db.target = key
-	ns.Send("TARGET_CHANGED")
 end
 
 ---------------------------------------------------------------------------------------------
@@ -316,11 +258,10 @@ local function GearText(gear)
 end
 
 local function Describe(card)
-	local first, last = UnitName("player")
 	local _, class, classID = UnitClass("player")
-	local raceName, race = UnitRace("player")
-	card.name, card.last = first, last
-	card.class, card.classID, card.race, card.raceName = class, classID, race, raceName
+	card.name = UnitName("player")
+	card.class, card.classID = class, classID
+	card.last, card.race, card.raceName, card.seen = nil, nil, nil, nil  -- were for lists made for alts
 	card.level = UnitLevel("player")
 	local manaType = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
 	card.mana = (UnitPowerMax("player", manaType) or 0) > 0
@@ -328,7 +269,6 @@ local function Describe(card)
 	card.weapons = Learned(WEAPONS) or card.weapons
 	card.armor = Learned(ARMOR) or card.armor
 	card.tree = Tree() or card.tree
-	card.seen = time()
 end
 
 -- Writes the played character's card as it is now. Says CARD_CHANGED when anything the
@@ -361,18 +301,11 @@ function R.Update()
 	end
 end
 
--- The link worn in a slot by the card's character, or nil.
-function R.Worn(card, slot)
-	local link = card and card.gear and card.gear[slot]
-	if type(link) ~= "string" or link == "" then return nil end
-	return link
-end
-
 local Update = ns.Debounce(0.3, function() R.Update() end)
 
 ns.Listen("LOGIN", function()
 	R.Update()
-	ns.Send("CARDS_CHANGED")
+	ns.Send("CARD_CHANGED", R.MyKey(), true)
 end)
 for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "PLAYER_LEVEL_UP", "SKILL_LINES_CHANGED",
 	"SPELLS_CHANGED", "CHARACTER_POINTS_CHANGED", "TRAIT_CONFIG_UPDATED", "PLAYER_TALENT_UPDATE",

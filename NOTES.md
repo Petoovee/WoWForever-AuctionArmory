@@ -142,9 +142,9 @@ UltimateAH's and Blizzard's data, and the repository is public.
    still exists in Pawn (`grep -n "^function PawnIsReady" "$ADDONS"/Pawn/*.lua` and so on).
    A renamed function reads as "Pawn not ready": the status line says "Waiting for Pawn…"
    and nothing is scored.
-2. Tooltip muting flips `PawnCommon.ShowUpgradesOnTooltips` and
-   `PawnCommon.ShowValuesForUpgradesOnly`. If Pawn renames either, alt rows show Pawn's lines
-   for the wrong character again.
+2. The scale field reads `PawnGetAllScalesEx()` entries' `Name` and `IsVisible`, and the
+   default scale each scale's `ClassID` and `SpecID` (Pawn Forever's scales set them too). If
+   those go, the field lists nothing, or the default falls back to the first scale.
 3. The change watcher (`Snapshot` in `AuctionArmory_Pawn/Pawn.lua`) reads `Scale.Values`,
    `Scale.PerCharacterOptions`, `DoNotShow1HUpgrades` and `DoNotShow2HUpgrades`.
 4. Run both checks above.
@@ -196,7 +196,7 @@ Each scan's timings and counts are saved per character in
 | `unasked` | rows of a kind the browse didn't ask for (the server ignored the filter) |
 | `lookups`, `skipped` | prices looked up (own-auction rows only); candidates the list didn't show |
 | `pending` | rows the client still hadn't loaded when scoring ended |
-| `rescore` | true when no new search was made (another character or scale) |
+| `rescore` | true when no new search was made (another scale, or the scales changed) |
 
 ## Buying: the purchase comes first
 
@@ -224,8 +224,8 @@ The code checks these, and falls back where it can, but nobody has watched them 
   `unasked` counts the extra rows. Rows the server wrongly leaves out can't be noticed.
 - Bag arrow placement on the game's bag buttons (copied from `button.UpgradeIcon`) and on the
   bank's `BankFrameItem` buttons.
-- The mail recipient format, `First` + `CHARACTERNAME_SURNAME_SEPARATOR` + `Surname`.
-- The talent-tree reading through `C_Traits` groups.
+- The talent-tree reading through `C_Traits` groups: it picks the default scale, so a wrong
+  tree shows as the wrong spec in the scale field until one is chosen.
 - Crafts: `IsPlayerSpell(spell)` answering for a known recipe spell. If it doesn't, the
   recipes come only from the profession window (`C_TradeSkillUI.GetAllRecipeIDs`, or the
   older `GetTradeSkillRecipeLink` / `GetTradeSkillItemLink`), so open each profession once.

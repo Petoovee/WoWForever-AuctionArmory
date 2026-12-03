@@ -103,8 +103,8 @@ local function Evaluate(row)
 	end
 
 	-- What the character can never wear now goes before anything is loaded or asked for:
-	-- above its level, or a kind it can't learn (plate for a shaman). Not for good: a list
-	-- for another character judges the row again.
+	-- above its level, or a kind it can't learn (plate for a shaman). Not for good: after a
+	-- level up the row is judged again.
 	local card = run.card
 	if row.reqLevel and row.reqLevel > (card.level or 0) then return "drop" end
 	if ns.Roster.Wields(card, classID, subClassID) == "no" then return "drop" end
@@ -138,7 +138,7 @@ local function Evaluate(row)
 	end
 	row.facts = facts
 	if facts.reqLevel > (card.level or 0) then return "drop" end
-	local verdict = ns.Usable.Judge(row.link, card, run.isMe)
+	local verdict = ns.Usable.Judge(row.link, card)
 	if verdict == nil then
 		Wait(row, itemID)
 		return "pending"
@@ -488,7 +488,7 @@ function S.Start(card, scale)
 	local kinds, kindFilters = Kinds(card)
 	run = {
 		phase = "browse", rows = {}, order = {}, byItem = {},
-		card = card, scale = scale, isMe = ns.Roster.IsMe(card),
+		card = card, scale = scale,
 		floor = FloorOf(card), kinds = kinds, kindFilters = kindFilters,
 		sorted = { count = 0, inversions = 0, above = 0, breaks = 0, ilvlInversions = 0, unknown = 0 },
 		stats = { at = time(), who = card.key, scale = scale, start = Clock(), lookups = 0, skipped = 0 },
@@ -520,11 +520,11 @@ function S.Start(card, scale)
 	return true
 end
 
--- Scores the rows already read again: for another character, another scale, or after
--- the scales changed. No new search.
+-- Scores the rows already read again: for another scale, or after the character or the
+-- scales changed. No new search.
 function S.Rescore(card, scale)
 	if run.phase == "idle" or run.phase == "browse" then return false end
-	run.card, run.scale, run.isMe = card, scale, ns.Roster.IsMe(card)
+	run.card, run.scale = card, scale
 	run.byItem = {}
 	for _, id in ipairs(run.order) do
 		local row = run.rows[id]
@@ -538,7 +538,7 @@ function S.Rescore(card, scale)
 	SaveStats(run.stats)
 	run.phase = "score"
 	Score(true)
-	-- Another character may craft with materials the last pricing didn't read.
+	-- New recipes may need materials the last pricing didn't read.
 	if not ns.Crafts.Running() and not ns.Crafts.Covers(card) then ns.Crafts.Price(card) end
 	return true
 end
