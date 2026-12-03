@@ -328,7 +328,6 @@ function _G.PawnGetItemValue(stats, _, _, scale)
 	for k, n in pairs(stats) do total = total + (v[k] or 0) * n end
 	return total
 end
-function _G.PawnShouldItemLinkHaveUpgradeArrow(link) return (ITEMS[IDOf(link)][7] or 0) > 10 end
 _G.PawnResetTooltips = noop
 
 -- The auction house.
@@ -820,9 +819,8 @@ if companion and companion.Check then
 	companion.Check(env)
 end
 
--- Settings and bags.
+-- Settings.
 ns.Settings.Open()
-ns.Bags.Repaint()
 Fire("AUCTION_HOUSE_CLOSED")
 Run(1)
 

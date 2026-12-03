@@ -14,7 +14,6 @@
 --   ItemValue(link, scale)         the item's points; nil while it loads; 0 for no record
 --   StatsValue(stats, scale, hasMana)  optional: points for a set of stats (consumables)
 --   WeaponOptions(scale)           optional: { oneHand = bool, twoHand = bool }
---   IsUpgrade(link)                optional: the bag-arrow rule; nil when it can't say yet
 -- and tells AuctionArmory when it is ready (ScorerReady) and when its scales changed
 -- (ScoresChanged). A card is plain data: key, class, classID, level, tree, and so on.
 
@@ -189,5 +188,4 @@ function S.WeaponOptions(scale)
 	return { oneHand = o.oneHand ~= false, twoHand = o.twoHand ~= false }
 end
 
-function S.IsUpgrade(link) return Call("IsUpgrade", link) end
 

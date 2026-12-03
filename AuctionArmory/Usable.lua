@@ -133,21 +133,3 @@ function U.IsUnique(link)
 	return yes
 end
 
--- What red lines the played character has on an item: for the bag arrows.
--- "now" (none), "later" (only the level), or "no".
-function U.ForBags(link, card)
-	local lines = Lines(link)
-	if not lines then return nil end
-	local level, other = false, false
-	for _, l in ipairs(lines) do
-		for side = 1, 2 do
-			local text = side == 1 and l.left or l.right
-			if (side == 1 and l.leftRed or side == 2 and l.rightRed) and text ~= "" then
-				if text:match(LEVEL) then level = true else other = true end
-			end
-		end
-	end
-	if other then return "no" end
-	if level then return "later" end
-	return "now"
-end

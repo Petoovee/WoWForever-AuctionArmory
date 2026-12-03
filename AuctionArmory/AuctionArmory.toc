@@ -4,7 +4,6 @@
 ## Author: petoovee
 ## Version: 1.0.0
 ## X-License: LGPL-3.0-or-later
-## OptionalDeps: EllesmereUIBags
 ## SavedVariables: AuctionArmoryDB
 ## SavedVariablesPerCharacter: AuctionArmoryCharDB
 ## IconTexture: Interface\AddOns\AuctionArmory\Textures\Icon
@@ -31,8 +30,6 @@ ConsumableData.lua
 ConsumableScan.lua
 Consumables.lua
 Buy.lua
-Bags.lua
-BagsEllesmere.lua
 Widgets.lua
 Filters.lua
 UpgradesTab.lua

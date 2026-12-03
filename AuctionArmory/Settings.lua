@@ -8,21 +8,19 @@ local S = {}
 ns.Settings = S
 
 local W = ns.Widgets
-local panel, category, arrows
+local panel, category
 local scorerTicks = {}
 local scorerHeading, scorerNote, reload
 
 local function Refresh()
 	if not panel or not panel:IsVisible() then return end
-	arrows:SetChecked(ns.db.arrows)
-
 	-- The scorers installed, one tick each. A change takes a reload: a loaded addon can't
 	-- be unloaded.
 	local installed = ns.Scorer.Installed()
 	local loaded = ns.Scorer.Chosen()
 	local want = ns.db.scorer or (loaded and loaded.addon)
 	for _, t in ipairs(scorerTicks) do t:Hide() end
-	local y = -132
+	local y = -92
 	for i, s in ipairs(installed) do
 		local t = scorerTicks[i]
 		if not t then
@@ -63,15 +61,8 @@ local function Create()
 	sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
 	sub:SetText("Upgrades and consumables from the auction house, scored by a scorer addon. Filters and the scale live on the tabs.")
 
-	arrows = W.Tick(panel, "Upgrade arrows in the bags", function(on)
-		ns.db.arrows = on
-		ns.Bags.Changed()
-	end)
-	arrows:SetPoint("TOPLEFT", 18, -70)
-	arrows.tip = "Green: an upgrade you can put on now. Grey: an upgrade for when you reach its level."
-
 	scorerHeading = W.Heading(panel, "Scored with", 12)
-	scorerHeading:SetPoint("TOPLEFT", 16, -110)
+	scorerHeading:SetPoint("TOPLEFT", 16, -70)
 	scorerNote = W.Text(panel, 11, "dim")
 	scorerNote:SetWidth(520)
 	reload = W.Button(panel, "Reload", 80, 20, function() ReloadUI() end)

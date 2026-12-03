@@ -24,7 +24,6 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - a **Consumables** tab at the auction house
 - scoring through one scorer addon at a time; AuctionArmory_Pawn (Pawn) is the one there is
 - bind-on-pickup gear the character's professions make, through AuctionArmory_Professions
-- upgrade arrows in the bags, the game's and EllesmereUI Bags'
 - a settings page
 
 **Out:**
@@ -34,7 +33,7 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - a slash command
 - languages other than English
 - score lines in tooltips around the game (Pawn writes those)
-- bag addons other than EllesmereUI Bags
+- upgrade arrows in the bags: that is the gear scorer's job
 - crafted gear that is bind-on-equip: auction-house sellers keep it at the price of its
   materials, so crafting it saves nothing
 - a catalogue of the auction house's items scored ahead of time (looked at and dropped: it
@@ -73,11 +72,11 @@ AddOns list), and `## X-AuctionArmory-Scorer: <name>`, which is how AuctionArmor
 **What a scorer gives** (the full contract is at the top of `Scorer.lua`): its name; whether
 it is ready; the scales the character can be scored on, their names, and a default scale; an
 item's points (nil while loading, 0 for no record); optionally the points of a set of stats
-(consumables), weapon options per scale, and the bag-arrow rule.
+(consumables) and weapon options per scale.
 It tells AuctionArmory when it is ready and when its scales change. Every call into it is
 guarded: an error is reported once and reads as no answer, never as an error in the middle
-of a scan. Without the optional parts, consumables are listed without a score, both hands
-are allowed, and there are no bag arrows.
+of a scan. Without the optional parts, consumables are listed without a score and both hands
+are allowed.
 
 **The scale** (each character keeps its own):
 1. the scale chosen in the tab's scale field, while the scorer still offers it,
@@ -99,7 +98,6 @@ time, so the numbers always match what Pawn shows in its own tooltips.
 | An item's value on one scale | `PawnGetSingleValueFromItem` | gear scoring |
 | A set of stats that is not an item (an elixir) | `PawnGetItemValue` | consumables |
 | Whether the item type can have stats at all | `PawnCanItemHaveStats` | gear scoring |
-| Should a bag item have an upgrade arrow? | `PawnShouldItemLinkHaveUpgradeArrow` | bag arrows |
 | Notice when scales change | hook `PawnResetTooltips` | the change watcher |
 
 - **A guarded wrapper:** every Pawn function is looked up by name in one table. If a Pawn
@@ -461,26 +459,11 @@ A line shows how many are still to buy.
 
 ---
 
-## 11. Bag arrows
+## 11. Bag arrows (taken out)
 
-- **The rule is the scorer's** (its `IsUpgrade`; no arrows with a scorer that has none). For
-  Pawn it is `PawnShouldItemLinkHaveUpgradeArrow`, the same judgement as the upgrade % in
-  Pawn's tooltip, so an arrow always agrees with what hovering the item says. Pawn's own arrow
-  doesn't reach this game's bags; ours does.
-  - **Green:** an upgrade, and nothing in its tooltip is red: it can be put on now.
-  - **Grey:** an upgrade whose only red line is the level: one to keep for later.
-  - Anything else red (class, skill, reputation, armor not learned): no arrow.
-- **The game's bags and bank:** the arrow is the game's own upgrade-arrow art, drawn on a
-  texture of our own in the place the slot has for it, so an addon that hides the game's
-  arrow doesn't take ours with it.
-- **EllesmereUI Bags:** it hides the game's bag windows and draws its own. Its slots get the
-  same arrow through its hook for other addons (`EUI_Bags:RegisterItemOverlayIcon(name, func)`;
-  the arrow goes on `button._textOverlay`). We never ask it to redraw, because its redraw
-  re-sorts the bags. Instead we keep what each slot was last drawn with and repaint our own
-  arrows when the answers change.
-- **When answers change:** gear, level, skills or the scorer's scales, once per burst. Items the
-  client hasn't loaded yet are retried a few times.
-- **Off switch** on the settings page.
+Upgrade arrows in the bags were here, from the scorer's rule (for Pawn,
+`PawnShouldItemLinkHaveUpgradeArrow`), on the game's bags and EllesmereUI Bags'. Taken out on
+2026-12-03: painting bag arrows is the gear scorer's job, and in practice none showed.
 
 ---
 
@@ -491,7 +474,7 @@ A line shows how many are still to buy.
   (`tools/make-textures.py`). The tabs sit inside the auction house window (800×538) and are
   added with LibAHTab (MIT, bundled unmodified, already handles Forever's client).
 - **Settings page:** opened from the button on the Upgrades tab, and listed in the game's
-  own AddOns settings. It holds the bag-arrow switch and the scorer to use. Everything else
+  own AddOns settings. It holds the scorer to use. Everything else
   lives on the tabs (filters, scale).
 - **Two save files:** account settings and cards in `AuctionArmoryDB`, the per-character
   rest (scan statistics) in `AuctionArmoryCharDB`.
@@ -531,8 +514,6 @@ to keep everything inline.
 | `ConsumableScan.lua` | consumables browse and the can-use check | yes | 200 |
 | `Consumables.lua` | kinds, values, order, best per kind, rows | no | 250 |
 | `Buy.lua` | gear purchase, the four consumable steps | yes | 250 |
-| `Bags.lua` | arrow rule and the game's bag and bank buttons | yes | 200 |
-| `BagsEllesmere.lua` | the EllesmereUI Bags hook only | yes | 120 |
 | `Widgets.lua` | the look and the parts: nine-slice frames, text, buttons, tick boxes, money fields, list rows, money text with fitting | yes | 450 |
 | `Filters.lua` | the Filters dropdown and its menu, for both tabs | yes | 450 |
 | `UpgradesTab.lua` | the Upgrades tab: list, row tooltip, status line, scale field, scan and settings buttons | yes | 600 |
@@ -547,7 +528,7 @@ The scorer, `AuctionArmory_Pawn/`:
 
 | File | Owns | Game calls? | ~Lines |
 |---|---|---|---|
-| `Pawn.lua` | everything that touches Pawn: guarded wrapper, the character's scales and the default one, item value, stat-set value and its name table, weapon options, the bag-arrow rule, change watcher | yes | 330 |
+| `Pawn.lua` | everything that touches Pawn: guarded wrapper, the character's scales and the default one, item value, stat-set value and its name table, weapon options, change watcher | yes | 330 |
 
 The crafter, `AuctionArmory_Professions/`:
 
@@ -604,7 +585,6 @@ second user:
 - the ladder, the front and pruning (Plan)
 - effect-text kinds and their order (Consumables)
 - the four commodity steps (Buy)
-- the EllesmereUI hook and its repaint bookkeeping (BagsEllesmere)
 - price fitting (Widgets' money text)
 - scan statistics (Scan)
 

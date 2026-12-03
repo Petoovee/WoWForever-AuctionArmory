@@ -16,7 +16,7 @@ local P = { label = "Pawn" }
 -- "Pawn not ready", never as an error in the middle of a scan.
 local NAMES = {
 	"PawnIsReady", "PawnGetAllScalesEx", "PawnGetItemData", "PawnGetSingleValueFromItem",
-	"PawnGetItemValue", "PawnCanItemHaveStats", "PawnShouldItemLinkHaveUpgradeArrow",
+	"PawnGetItemValue", "PawnCanItemHaveStats",
 	"PawnResetTooltips",
 }
 
@@ -230,17 +230,6 @@ function P.StatsValue(stats, scaleName, hasMana)
 	local ok, value = Call("PawnGetItemValue", pawnStats, nil, nil, scaleName, false, false, true)
 	if not ok then return nil end
 	return tonumber(value) or 0
-end
-
----------------------------------------------------------------------------------------------
--- Bag arrows: Pawn's rule
----------------------------------------------------------------------------------------------
-
--- Is the item an upgrade, by Pawn's own judgement? nil when Pawn can't say yet.
-function P.IsUpgrade(link)
-	local ok, yes = Call("PawnShouldItemLinkHaveUpgradeArrow", link, false)
-	if not ok then return nil end
-	return yes
 end
 
 ---------------------------------------------------------------------------------------------

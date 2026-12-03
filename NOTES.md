@@ -205,8 +205,6 @@ The code checks these, and falls back where it can, but nobody has watched them 
   statistics show it, and the browse reads everything.
 - The subclass filters in `itemClassFilters` are applied by the server. If they aren't,
   `unasked` counts the extra rows. Rows the server wrongly leaves out can't be noticed.
-- Bag arrow placement on the game's bag buttons (copied from `button.UpgradeIcon`) and on the
-  bank's `BankFrameItem` buttons.
 - The talent-tree reading through `C_Traits` groups: it picks the default scale, so a wrong
   tree shows as the wrong spec in the scale field until one is chosen.
 - Crafts: `IsPlayerSpell(spell)` answering for a known recipe spell. If it doesn't, the

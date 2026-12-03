@@ -15,7 +15,6 @@ local ACCOUNT_DEFAULTS = {
 	version = 3,
 	cards = {},         -- each character's card, by full name (Roster)
 	bought = {},        -- gear bought here and not yet worn (Bought)
-	arrows = true,      -- bag arrows on or off
 	upgrades = {        -- the buyer's filters on the Upgrades tab
 		afford = false,
 		topOn = false, topN = 3,
