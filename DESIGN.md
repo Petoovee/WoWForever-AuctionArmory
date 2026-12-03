@@ -431,9 +431,14 @@ Its tooltip adds the recipe, the materials to make first, and what to buy, each 
 Its button says **Craft** and opens the materials box.
 
 **The materials box:** the recipe, what to make first, and what to buy, with the source and
-the cost of each. What the auction house sells has a Buy button: it opens the confirmation box
-(section 7's four steps) at the count the craft needs, as many as are for sale. A line shows
-how many are still to buy. For another character the box says that it has to make the item
+the cost of each. What the auction house sells has a Buy button on its line, and no
+confirmation box: the count is what the craft needs, so there is nothing to choose. **Buy**
+asks the server the price of that many (section 7's quote), or for a material that doesn't
+stack finds the cheapest auction; the line shows that price and the button turns to
+**Confirm**, which pays it. Two clicks, because the game takes the quote and the purchase each
+only from a click of its own. When fewer are for sale, the line says how many, and the next
+Buy asks for those. One line is asked at a time; closing the box drops an unconfirmed price.
+A line shows how many are still to buy. For another character the box says that it has to make the item
 itself (it binds when made), so the materials go over by mail.
 
 ---
@@ -543,7 +548,7 @@ to keep everything inline.
 | `ConsumablesTab.lua` | the Consumables tab | yes | 400 |
 | `BuyBox.lua` | the confirmation box, gear and consumables | yes | 200 |
 | `Crafts.lua` | the crafter's registration, pricing the materials (one browse), crafts as scored offers, the crafts left out | yes | 300 |
-| `CraftBox.lua` | the materials box, and the cost lines of a crafted row's tooltip | yes | 280 |
+| `CraftBox.lua` | the materials box (buying its lines), and the cost lines of a crafted row's tooltip | yes | 400 |
 | `Settings.lua` | the settings page and its entry in the game's AddOns settings | yes | 200 |
 
 The scorer, `AuctionArmory_Pawn/`:
@@ -591,7 +596,7 @@ two files need it. Everything else stays inline in the one file that uses it (se
 | Request queue | Queue | Scan, Prices, ConsumableScan, Buy |
 | UI parts, money text | Widgets | UpgradesTab, ConsumablesTab, BudgetStrip, BuyBox, Filters, Mail, Settings |
 | Filters menu | Filters | UpgradesTab, ConsumablesTab |
-| Confirmation box | BuyBox | UpgradesTab, ConsumablesTab, CraftBox |
+| Confirmation box | BuyBox | UpgradesTab, ConsumablesTab |
 | Craft offers, materials pricing | Crafts | Scan, UpgradesTab, Settings |
 
 ---

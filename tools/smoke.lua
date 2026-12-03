@@ -427,7 +427,13 @@ _G.C_AuctionHouse = {
 	RequestMoreItemSearchResults = noop,
 	GetNumCommoditySearchResults = function() return 2 end,
 	GetCommoditySearchResultInfo = function(_, i) return { unitPrice = 100 * i, quantity = 3 } end,
-	StartCommoditiesPurchase = function(_, n) C_Timer.After(0.1, function() Fire("COMMODITY_PRICE_UPDATED", 120, 120 * n) end) end,
+	StartCommoditiesPurchase = function(_, n)
+		_G.QUOTES = (_G.QUOTES or 0) + 1
+		C_Timer.After(0.1, function()
+			if n > 6 then Fire("COMMODITY_PRICE_UNAVAILABLE")   -- 2 sellers of 3 each
+			else Fire("COMMODITY_PRICE_UPDATED", 120, 120 * n) end
+		end)
+	end,
 	ConfirmCommoditiesPurchase = function() C_Timer.After(0.1, function() Fire("COMMODITY_PURCHASE_SUCCEEDED") end) end,
 	CancelCommoditiesPurchase = noop,
 	PlaceBid = function(auctionID, amount)
@@ -585,6 +591,11 @@ for _, f in ipairs(frames) do
 	if rawget(f, "part") and f.part.itemID == 311 and f:IsShown() then silkLine = f end
 end
 Check(silkLine and silkLine.part.count == 8, "materials box: 8 silk cloth")
+local knownLine
+for _, f in ipairs(frames) do
+	if rawget(f, "part") and f.part.kind == "known" and f:IsShown() then knownLine = f end
+end
+Check(hood.craft.known and knownLine, "materials box: the known recipe is said")
 
 
 ns.db.upgrades.topOn, ns.db.upgrades.topN = true, 1
@@ -669,17 +680,51 @@ ns.Send("FILTERS_CHANGED")
 Run(1)
 local elixir
 for _, r in ipairs(rows) do if r.itemID == 200 then elixir = r end end
--- Buy the silk for the hood: the box starts at what the craft needs, as much as is for sale.
+-- Buy the silk for the hood on its line: Buy asks the price of the 8 the craft needs. Only 6
+-- are for sale, so the line says so, and the next Buy asks for those 6. Confirm pays.
 if silkLine then
 	silkLine.buy:Click()
 	Run(1)
-	Check(box.qty:GetNumberOrNil() == 6, "silk: 6 of the 8 for sale (" .. tostring(box.qty:GetNumberOrNil()) .. ")")
-	box.ok:Click()   -- quote
+	Check(not silkLine.part.quote and silkLine.part.cap == 6, "silk: only 6 of the 8 for sale")
+	Check(silkLine.from.text and silkLine.from.text:find("only 6") ~= nil, "silk line says only 6 (" .. tostring(silkLine.from.text) .. ")")
+	Check(silkLine.buy.label.text == "Buy", "no price to confirm yet")
+	silkLine.buy:Click()   -- quote 6
 	Run(1)
-	box.ok:Click()   -- confirm
+	Check(silkLine.part.quote and silkLine.part.quote.n == 6 and silkLine.part.quote.total == 720, "silk: price for 6")
+	Check(silkLine.buy.label.text == "Confirm", "the line's button confirms")
+	silkLine.buy:Click()   -- confirm
 	Run(1)
-	Check(silkLine.part.quantity == 2, "2 silk still to buy")
-	ns.BuyBox.Close()
+	Check(silkLine.part.quantity == 2 and not silkLine.part.quote, "2 silk still to buy")
+	Check(silkLine.buy.label.text == "Buy", "the line's button buys again")
+	Check(not ns.BuyBox.Shown(), "no confirmation box for a craft's materials")
+	-- A price asked for and not confirmed is dropped when the box closes; the queue goes on.
+	local quotes = _G.QUOTES
+	silkLine.buy:Click()
+	Run(1)
+	Check(_G.QUOTES == quotes + 1 and silkLine.part.quote and silkLine.part.quote.n == 2, "silk: price for the last 2")
+	ns.CraftBox.Close()
+	Check(not ns.Buy.Busy(), "closing the box drops the price")
+end
+
+-- The belt's recipe doesn't stack: Buy finds the cheapest auction, Confirm buys it.
+if belt then
+	ns.CraftBox.Open({ offer = belt, gain = 1, pct = 0.1 }, ns.Roster.Me())
+	local recipeLine
+	for _, f in ipairs(frames) do
+		if rawget(f, "part") and f.part.kind == "recipe" and f:IsShown() then recipeLine = f end
+	end
+	Check(recipeLine and recipeLine.buy:IsShown(), "materials box: the recipe has a Buy button")
+	if recipeLine then
+		local slot1 = _G.BAGS[1]   -- the bought gear the mail helper sends later
+		recipeLine.buy:Click()
+		Run(1)
+		Check(recipeLine.part.quote and recipeLine.part.quote.total == 700, "recipe: cheapest auction found ("
+			.. tostring(recipeLine.part.quote and recipeLine.part.quote.total) .. ")")
+		recipeLine.buy:Click()
+		Run(1)
+		Check(recipeLine.part.quantity == 0 and recipeLine.from.text:find("bought") ~= nil, "recipe bought")
+		_G.BAGS[1] = slot1
+	end
 	ns.CraftBox.Close()
 end
 

@@ -69,6 +69,8 @@ do -- the bolt is made from silk when that's cheaper than buying it
 	Check(thread and thread.from == "vendor" and thread.each == 50, "thread from the vendor, though the auction house lists it for 1")
 	Check(c[2] and c[2].why == "recipe" and not c[2].cost, "BoP recipe not known: left out for the recipe")
 	Check(c[3] and c[3].cost == 7000 + 400 and c[3].recipe and c[3].recipe.itemID == 31, "BoE recipe bought on the auction house")
+	Check(hood.known and not hood.recipe, "hood: the recipe is known, not bought")
+	Check(c[3].known == nil, "a recipe to buy isn't known")
 	Check(c[4] and c[4].why == "price", "a material with no price: no cost")
 	Check(c[5] and c[5].cost == 250 and c[5].way.s == 106, "the cheaper of two ways (5 thread at 50 beat a 400 bolt)")
 	Check(c[6] and c[6].why == "price", "a loop with no way out has no price, and doesn't hang")

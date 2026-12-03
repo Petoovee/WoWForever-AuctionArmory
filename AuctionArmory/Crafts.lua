@@ -11,6 +11,8 @@
 --   Crafts(card, prices)    prices = lowest auction-house price of one, by item. A list of
 --                           { itemID, profession, cost = copper, or nil with why = "price" |
 --                             "skill" | "recipe", recipe = { itemID, each, from },
+--                             known = { itemID } optional: the recipe is known (itemID:
+--                               the recipe item that teaches it; nil for a trainer's),
 --                             buy = { { itemID, count, each, total, from }, ... },
 --                             make = { { itemID, count }, ... } }
 --                           (from: "auction", "vendor"; make: materials to make first)

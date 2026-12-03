@@ -194,9 +194,8 @@ end
 ---------------------------------------------------------------------------------------------
 
 -- Opens the box for a consumable row. Called straight from the Buy button's click: the
--- lookup (step 1) goes out from that click. `want`: how many to start with (a craft's
--- materials); 1 when absent.
-function BB.Consumable(row, want)
+-- lookup (step 1) goes out from that click.
+function BB.Consumable(row)
 	local b = Box()
 	Reset(b)
 	b.title:SetText("BUY")
@@ -287,7 +286,7 @@ function BB.Consumable(row, want)
 			b.qty:SetNumber(n)
 			Estimate(n)
 		end
-		b.SetQty(math.max(1, math.min(want or 1, available)))
+		b.SetQty(1)
 
 		b.ok:SetScript("OnClick", function()
 			local n = b.qty:GetNumberOrNil()

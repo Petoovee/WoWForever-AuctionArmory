@@ -138,6 +138,7 @@ end
 --   { itemID, line, profession, way,
 --     cost = copper (nil when it can't be had: then why = "price" | "skill" | "recipe"),
 --     recipe = { itemID, each, from } when the recipe has to be bought,
+--     known = { itemID = the recipe item, or nil (a trainer) } when the recipe is known,
 --     buy = { { itemID, count, each, from }, ... } dearest first,
 --     make = { { itemID, count }, ... } the materials to make first,
 --     missing = { itemID, ... } what has no price }
@@ -155,6 +156,7 @@ function C.Crafts(who, prices, vendor)
 				if state == "recipe" or state == "skill" then
 					entry.why = state
 				else
+					if state == "known" then entry.known = { itemID = way.i } end
 					local total = 0
 					if state == "buy" then
 						local v = VendorPrice(ctx, way.i)

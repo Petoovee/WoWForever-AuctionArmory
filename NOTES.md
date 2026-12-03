@@ -198,6 +198,9 @@ The code checks these, and falls back where it can, but nobody has watched them 
   the price of one for materials sold in stacks.
 - Crafts: `C_AuctionHouse.MakeItemKey` for a material's search when it is bought from the
   materials box.
+- Crafts: the materials box's Buy on a line asks `StartCommoditiesPurchase` for the count the
+  craft needs with no search first, and counts what is for sale only after
+  `COMMODITY_PRICE_UNAVAILABLE`. That the server answers too many with that event is assumed.
 
 ## Files outside the addons
 
