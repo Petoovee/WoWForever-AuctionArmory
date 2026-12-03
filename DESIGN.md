@@ -312,6 +312,11 @@ scan to scan. Columns:
 | Item | Effect | Score | Price each | In stock | Buy |
 |---|---|---|---|---|---|
 
+**Effect** is the item's use text without "Use:" and a trailing cooldown. Food and drink with
+a well-fed buff say only the buff ("Well fed: 3 Intellect"): they are bought for it, so the
+health or mana they restore, the buff's 15 minutes and the 5% experience bonus are left out.
+The item's tooltip still has the whole text.
+
 Consumables have no net cost: they are used up, not sold back.
 
 **Buying** goes in four steps, as on the game's Buy tab. Each is called straight from a click,

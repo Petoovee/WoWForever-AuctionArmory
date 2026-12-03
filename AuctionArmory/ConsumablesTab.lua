@@ -32,6 +32,17 @@ local function SubName(sub)
 	return C_Item.GetItemSubClassInfo(CONSUMABLE_CLASS, sub) or "Other"
 end
 
+-- What the Effect column says: the use text without "Use:" and a "(1 Sec Cooldown)". Food and
+-- drink are bought for their well-fed buff, so only that is said ("Well fed: 3 Intellect"):
+-- not the health or mana they restore, the buff's 15 minutes, or the experience bonus.
+-- The text is the game's ("...you will become well fed and gain 3 Intellect for 15 min.").
+function CT.EffectText(useText)
+	local text = (useText or ""):gsub("^[^:]*:%s*", "", 1)
+	local fed = text:match("[Ww]ell [Ff]ed and gain (.-) for [^.]*%.")
+	if fed then return "Well fed: " .. fed end
+	return (text:gsub("%s*%([^)]*[Cc]ooldown%)", ""))
+end
+
 ---------------------------------------------------------------------------------------------
 -- Rows
 ---------------------------------------------------------------------------------------------
@@ -106,8 +117,7 @@ local function FillRow(row, line)
 	row.icon:SetTexture(r.icon)
 	W.SetColor(c.item, "text")
 	c.item:SetText(W.QualityName(r.name, r.quality))
-	local effect = (r.useText or ""):gsub("^[^:]*:%s*", "", 1)
-	c.effect:SetText(effect)
+	c.effect:SetText(CT.EffectText(r.useText))
 	local j = r.judged
 	if j.class == "score" then
 		c.score:SetText(ns.Num(j.score))

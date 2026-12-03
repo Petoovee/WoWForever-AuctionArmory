@@ -655,6 +655,15 @@ LibStub("LibAHTab-1-0"):SetSelected("AuctionArmoryConsumables")
 Run(5)
 local rows = ns.ConsumableScan.Rows() or {}
 Check(#rows == 3, "consumables read (" .. #rows .. ")")
+-- The Effect column: food says only its well-fed buff; the rest lose "Use:" and the cooldown.
+local Effect = ns.ConsumablesTab.EffectText
+Check(Effect("Use: Restores 294 health over 21 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 3 Intellect for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)")
+	== "Well fed: 3 Intellect", "food: only the well-fed buff")
+Check(Effect("Use: Restores 874 health and 1200 mana over 27 sec.  Must remain seated while eating.  If you spend at least 10 seconds eating you will become well fed and gain 8 Mana every 5 seconds for 15 min.")
+	== "Well fed: 8 Mana every 5 seconds", "food: well fed with mana")
+Check(Effect("Use: Restores 61 health over 18 sec.  Must remain seated while eating.")
+	== "Restores 61 health over 18 sec.  Must remain seated while eating.", "food with no buff keeps its text")
+Check(Effect("Use: Increases armor by 50 for 1 hour. (1 Sec Cooldown)") == "Increases armor by 50 for 1 hour.", "cooldown dropped")
 ns.db.consumables.all = true
 ns.Send("FILTERS_CHANGED")
 Run(1)
