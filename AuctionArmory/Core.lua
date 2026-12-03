@@ -29,6 +29,9 @@ local ACCOUNT_DEFAULTS = {
 		buyout = nil,   -- copper; nil is all the gold you have
 		net = nil,      -- copper; nil is no limit
 	},
+	sell = {
+		duration = 2,   -- posts last 1 = 12 h, 2 = 24 h, 3 = 48 h
+	},
 	consumables = {
 		afford = false,
 		best = true,    -- one row per kind, its best, and nothing of no use

@@ -301,9 +301,16 @@ _G.C_Container = {
 	GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end,
 	GetContainerItemID = function(bag, slot) local l = _G.BAGS[slot] return bag == 0 and l and IDOf(l) or nil end,
 	GetContainerItemLink = function(bag, slot) return bag == 0 and _G.BAGS[slot] or nil end,
+	GetContainerItemInfo = function(bag, slot)
+		local l = bag == 0 and _G.BAGS[slot]
+		if not l then return nil end
+		return { hyperlink = l, itemID = IDOf(l), isBound = false, quality = 2, iconFileID = 1000 + IDOf(l), stackCount = 1 }
+	end,
 	UseContainerItem = function(bag, slot) print("attached bag " .. bag .. " slot " .. slot) end,
 }
 _G.BAGS = {}
+_G.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+_G.C_Item.DoesItemExist = function(loc) return loc.bag == 0 and _G.BAGS[loc.slot] ~= nil end
 
 local WORN = { [1] = Link(100), [11] = Link(110), [16] = Link(120) }
 function _G.GetInventoryItemLink(_, slot) return WORN[slot] end
@@ -357,6 +364,7 @@ local gearRows = {}   -- the last gear browse's rows (a materials browse comes a
 local PAGE = 50
 local sampleAsked = {}
 _G.SHUFFLE = false
+_G.POSTED = {}
 _G.C_AuctionHouse = {
 	IsThrottledMessageSystemReady = function() return true end,
 	SendBrowseQuery = function(q)
@@ -436,6 +444,18 @@ _G.C_AuctionHouse = {
 	end,
 	ConfirmCommoditiesPurchase = function() C_Timer.After(0.1, function() Fire("COMMODITY_PURCHASE_SUCCEEDED") end) end,
 	CancelCommoditiesPurchase = noop,
+	GetItemKeyFromItem = function(loc)
+		local l = _G.BAGS[loc.slot]
+		local key = Key(IDOf(l))
+		key.itemSuffix = tonumber(l:match("item:%d+::::::::%d+:%d*:::1:(%d+)")) or 0
+		return key
+	end,
+	CalculateItemDeposit = function() return 60 end,
+	PostItem = function(loc, duration, quantity, bid, buyout)
+		_G.POSTED[#_G.POSTED + 1] = { link = _G.BAGS[loc.slot], duration = duration, quantity = quantity, bid = bid, buyout = buyout }
+		_G.BAGS[loc.slot] = nil
+		C_Timer.After(0.1, function() Fire("BAG_UPDATE_DELAYED") end)
+	end,
 	PlaceBid = function(auctionID, amount)
 		money = money - amount
 		for id, rows in pairs(auctionRows) do
@@ -485,7 +505,7 @@ local CRAFT_DATA = {
 }
 
 -- The scorer addon is installed but loads only on demand, when AuctionArmory asks.
-local ADDONS = { "AuctionArmory", "AuctionArmory_Pawn", "AuctionArmory_Professions" }
+local ADDONS = { "AuctionArmory", "AuctionArmory_Pawn", "AuctionArmory_Professions", "AuctionArmory_Selling" }
 local META = { AuctionArmory_Pawn = { ["X-AuctionArmory-Scorer"] = "Pawn" } }
 local demanded = {}
 _G.C_AddOns = {
@@ -502,6 +522,16 @@ _G.C_AddOns = {
 local ns = LoadTOC("AuctionArmory")
 -- It depends on AuctionArmory and loads right after it.
 local pns = LoadTOC("AuctionArmory_Professions", { ["CraftData.lua"] = function(n) n.Data = CRAFT_DATA end })
+-- AuctionArmory_Selling with made-up data (models that answer one price each): the Bandit Mask
+-- (400) has two variants worth 400s each; Old Boots (401) are worth 25s, against 20s at a vendor.
+local SELL_DATA = {
+	from = "2026-11-22", to = "2026-12-03", house = 113, region = "eu", houseName = "Horde Auction House",
+	S = { [500] = { 6666, 0, 0, 0, 6666, 0, 2 }, [501] = { 0, 6666, 0, 0, 6666, 0, 2 } },
+	I = { [400] = "20,15,2,402,1,1000,30000,10", [401] = "20,15,2,402,8,2000,2500,10" },
+	V = { [400] = "500,40000,14;501,40000,14" },
+	M0 = { b = math.log(2500), t = {}, err = 0.2 }, M1 = { b = math.log(40000), t = {}, err = 0.15 },
+}
+LoadTOC("AuctionArmory_Selling", { ["SellData.lua"] = function(n) n.SellData = SELL_DATA end })
 
 local function Check(cond, what)
 	if cond then print("ok   " .. what) else print("FAIL " .. what); errors[#errors + 1] = what end
@@ -762,6 +792,64 @@ for _, f in ipairs(frames) do if f.group then sendButton = f end end
 Check(sendButton ~= nil, "mail strip offers a letter")
 if sendButton then sendButton:Click() end
 Check(SendMailNameEditBox:GetText() == "Oxxy Lightgiver", "letter addressed")
+
+-- Selling: the Sell tab lists the gear in the bags, checks what is listed now, and posts.
+ITEMS[400] = { "Bandit Mask", "INVTYPE_HEAD", 4, 2, 20, 1000, 5 }
+ITEMS[401] = { "Old Boots", "INVTYPE_FEET", 4, 2, 20, 2000, 5 }
+local function Suffixed(id, bonus) return ("|cff1eff00|Hitem:%d::::::::30:1490:::1:%d::::::|h[%s]|h|r"):format(id, bonus, ITEMS[id][1]) end
+_G.BAGS[2] = Suffixed(400, 500)   -- one of this variant listed for more: post at worth
+_G.BAGS[3] = Suffixed(400, 501)   -- one listed for far less: hold
+_G.BAGS[4] = Link(401)            -- worth too little over the vendor
+auctionRows[400] = {
+	{ auctionID = 9001, buyoutAmount = 50000, itemLink = Suffixed(400, 500), quantity = 1 },
+	{ auctionID = 9002, buyoutAmount = 5000, itemLink = Suffixed(400, 501), quantity = 1 },
+	{ auctionID = 9003, buyoutAmount = 45000, itemLink = Suffixed(400, 500), quantity = 1, containsOwnerItem = true },
+}
+Fire("BAG_UPDATE_DELAYED")
+Check(_G.AuctionArmorySellFrame ~= nil, "Sell tab made")
+LibStub("LibAHTab-1-0"):SetSelected("AuctionArmorySell")
+Run(3)
+local sold = {}
+for _, r in ipairs(ns.Sell.Rows()) do sold[r.variant] = r end
+local mask, mask2, boots = sold["400:500"], sold["400:501"], sold["401"]
+Check(mask and mask2 and boots, "Sell rows for the gear in the bags (" .. #ns.Sell.Rows() .. ")")
+Check(mask and mask.worth.worth == 40000 and mask.worth.source == "variant", "mask worth from its variant")
+local ml = ns.Sell.Live("400:500")
+Check(ml and ml.min == 50000 and ml.count == 1 and ml.own == 1 and ml.others == 1, "listed now: by variant, ours apart")
+Check(mask and mask.advice.verdict == "post" and mask.advice.price == 40000, "mask: post at worth, not under the 500s one")
+Check(mask2 and mask2.advice.verdict == "hold", "other variant: hold, one listed for 50s")
+Check(boots and boots.advice.verdict == "vendor", "boots: vendor")
+-- Post the mask: two clicks.
+local sellList, sellRow
+for _, f in ipairs(frames) do
+	if rawget(f, "lines") and rawget(f, "rowHeight") == 20 and f.Refresh and f.lines[1] and f.lines[1].row and f.lines[1].row.variant then
+		sellList = f
+	end
+end
+if sellList then
+	for i, line in ipairs(sellList.lines) do
+		if line.row.variant == "400:500" then sellList.offset = i - 1 end
+	end
+	sellList:Refresh()
+	sellRow = sellList.rows[1]
+end
+Check(sellRow and sellRow.post:IsEnabled() and sellRow.post.label.text == "Post", "Post button ready")
+if sellRow then
+	sellRow.scripts.OnEnter(sellRow)
+	sellRow.post:Click()
+	Check(#_G.POSTED == 0 and sellRow.post.label.text == "Sure?", "first click asks to be sure")
+	sellRow.post:Click()
+	Run(1)
+end
+Check(#_G.POSTED == 1 and _G.POSTED[1].buyout == 40000 and _G.POSTED[1].duration == 2 and _G.POSTED[1].quantity == 1,
+	"mask posted at 400s for 24 h")
+local still = false
+for _, r in ipairs(ns.Sell.Rows()) do if r.variant == "400:500" then still = true end end
+Check(not still, "posted piece gone from the list")
+-- Hold and vendor rows can't be posted.
+for _, r in ipairs(ns.Sell.Rows()) do
+	if r.variant == "400:501" or r.variant == "401" then Check(not ns.Sell.CanPost(r), "no Post for " .. r.variant) end
+end
 
 -- Settings and bags.
 ns.Settings.Open()

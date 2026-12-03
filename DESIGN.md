@@ -4,14 +4,15 @@ AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. I
 through a scorer addon (AuctionArmory_Pawn, which uses the player's Pawn scales) and shows the
 best buys slot by slot. With AuctionArmory_Professions it also lists the bind-on-pickup gear
 the character's professions can make, priced by its materials. It can put together the
-best set of upgrades for a budget, and lists the consumables worth buying.
+best set of upgrades for a budget, and lists the consumables worth buying. With
+AuctionArmory_Selling it also works out what the gear in the bags is worth, and posts it.
 
 **Status:** built (version 1.0.0). The offline tests and the smoke test pass; it has not been
 tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
 Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn).
 
-Sections 1–12 (and 9a, crafted gear) say what the addon does. Sections 13–15 map it onto files and say which
+Sections 1–12 (and 9a, crafted gear, and 9b, selling gear) say what the addon does. Sections 13–15 map it onto files and say which
 pieces are shared and which stay inside one file. Section 16 is what is still open.
 
 ---
@@ -24,6 +25,8 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - a **Consumables** tab at the auction house
 - scoring through one scorer addon at a time; AuctionArmory_Pawn (Pawn) is the one there is
 - bind-on-pickup gear the character's professions make, through AuctionArmory_Professions
+- a **Sell** tab: what the gear in the bags is worth, and posting it, through
+  AuctionArmory_Selling
 - lists for the account's other characters
 - a mail helper for gear bought for another character
 - upgrade arrows in the bags, the game's and EllesmereUI Bags'
@@ -441,6 +444,60 @@ Buy asks for those. One line is asked at a time; closing the box drops an unconf
 A line shows how many are still to buy. For another character the box says that it has to make the item
 itself (it binds when made), so the materials go over by mail.
 
+## 9b. Selling gear
+
+Gear rarely comes twice, and its variants ("of the Tiger", "of the Owl") are worth very
+different amounts: on EU Horde the dearest variant of an item asks 6.5 times the cheapest
+(median over items). So a piece's price can't be the item's market value, and it shouldn't be
+"1 copper under the cheapest": that only follows whoever posted lowest. AuctionArmory_Selling
+works out what the piece itself is worth.
+
+**The split,** as with the crafter (9a): the knowing is a separate addon, AuctionArmory_Selling
+(`## Dependencies: AuctionArmory`), loaded with AuctionArmory. It hands itself over with
+`AuctionArmory.RegisterSeller` and answers one question, what a link is worth. AuctionArmory
+lists the bags, asks the auction house, advises and posts. The contract is at the top of
+`Sell.lua`. Without a seller there is no Sell tab.
+
+**The data** (`AuctionArmory_Selling/SellData.lua`) comes from `tools/make-sell-data.py`. It
+reads an UltimateAH history database (per house and day, the lowest ask of each item and of
+each variant, keyed `10261:b12718`) and the game's item tables from wago.tools. Forever's
+ItemSparse lacks most old items, so Classic Era's fills in. Per item and per variant it keeps
+the median lowest ask of the last 14 days and the days it was listed. It is built from other
+people's data, so it stays on the player's computer: `.gitignore` keeps it out of the
+repository.
+
+**The models.** Two sets of gradient-boosted trees (150 trees of 15 leaves), trained by the
+script and written out as tables the addon walks:
+- **M1**, for a variant: the item's level, required level, quality, kind, slot and vendor
+  price, the suffix's stats (each stat's share of the item's stat budget, from `ItemBonus`),
+  and the item's own price (all its variants together). On items it wasn't trained on it is
+  off by 16% (median), within 25% two times in three.
+- **M0**, for anything else: the same without the item's price. 21% off.
+
+Tried and left out: Pawn values of the suffix (1–2 points better, but they need Pawn's scales
+outside the game), and the item's details alone (33% off: the suffix is most of the price).
+Blues and epics mostly have fixed stats, so for them the item's own history is the variant's.
+
+**Worth** = the variant's own price and the model's, weighed by days seen: own price × days
+(up to 14) against the estimate × 3. A variant listed every day keeps mostly its own price; one
+never seen gets the estimate. An item without variants weighs its own price against M0 the same
+way. A suffix the data doesn't know gets the item's price, all variants together.
+
+**What is listed now.** When the tab opens, one item search per variant in the bags (through the
+queue; Check asks again): the cheapest buyout of the same variant by others (bonuses compared
+from the links), how many, the other variants, and ours.
+
+**The advice** (`SellAdvice.lua`, constants at its top):
+- **Vendor** when posting gains under 5 silver over a vendor, on average: it sells (taken as
+  1 in 2) and pays the worth less the 5% cut, or doesn't, loses the deposit, and goes to a
+  vendor anyway.
+- **Hold** when someone lists the same variant under 85% of its worth: ours would wait behind
+  it and lose a deposit each time it runs out.
+- **Post** otherwise, at its worth (whole silver from 1 gold), never undercutting.
+
+**Posting:** Post, then Sure? within 4 seconds; one piece, buyout only, 12, 24 or 48 hours
+(the button beside Check; saved). The post is the first thing the second click does.
+
 ---
 
 ## 10. Other characters and the mail helper
@@ -547,6 +604,9 @@ to keep everything inline.
 | `BudgetStrip.lua` | the strip under the Upgrades list | yes | 250 |
 | `ConsumablesTab.lua` | the Consumables tab | yes | 400 |
 | `BuyBox.lua` | the confirmation box, gear and consumables | yes | 200 |
+| `SellAdvice.lua` | post, hold or vendor for one piece, and its price | no | 90 |
+| `Sell.lua` | the seller's registration, the gear in the bags, what is listed now (item searches), posting | yes | 300 |
+| `SellTab.lua` | the Sell tab | yes | 330 |
 | `Crafts.lua` | the crafter's registration, pricing the materials (one browse), crafts as scored offers, the crafts left out | yes | 300 |
 | `CraftBox.lua` | the materials box (buying its lines), and the cost lines of a crafted row's tooltip | yes | 400 |
 | `Settings.lua` | the settings page and its entry in the game's AddOns settings | yes | 200 |
@@ -565,12 +625,23 @@ The crafter, `AuctionArmory_Professions/`:
 | `Cost.lua` | what a character can craft and what it costs: cheapest source per material, made materials followed down, the recipe | no | 250 |
 | `Professions.lua` | what each character knows (professions, ranks, recipes, the profession window), vendor prices seen at merchants, the crafter contract | yes | 300 |
 
+The seller, `AuctionArmory_Selling/`:
+
+| File | Owns | Game calls? | ~Lines |
+|---|---|---|---|
+| `SellData.lua` | generated on the player's computer, not in the repository | no | data |
+| `Model.lua` | links, the data, walking the trees, worth | no | 200 |
+| `Selling.lua` | the item's facts from the game when the data lacks them, the seller contract | yes | 60 |
+
 Outside the addons, at the repository's top:
 - `tools/test.lua`: offline tests of the files with no game calls (Compare, Results, Plan,
   Consumables), run with `lua5.1`. Plan is checked against brute force.
 - `tools/test-crafts.lua`: offline tests of AuctionArmory_Professions' Cost, and of the
   generated craft data
-- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-textures.py`
+- `tools/test-selling.lua`: offline tests of AuctionArmory_Selling's Model and of the advice,
+  and of SellData.lua when there is one
+- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-sell-data.py`,
+  `tools/make-textures.py`
 - `NOTES.md`: how to maintain it (regenerating data, re-running tests after a Pawn update).
 
 ---

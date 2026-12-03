@@ -30,6 +30,8 @@ ConsumableData.lua
 ConsumableScan.lua
 Consumables.lua
 Buy.lua
+SellAdvice.lua
+Sell.lua
 Bags.lua
 BagsEllesmere.lua
 Widgets.lua
@@ -38,6 +40,7 @@ Filters.lua
 UpgradesTab.lua
 BudgetStrip.lua
 ConsumablesTab.lua
+SellTab.lua
 BuyBox.lua
 CraftBox.lua
 Settings.lua
