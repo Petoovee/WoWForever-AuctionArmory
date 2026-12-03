@@ -248,9 +248,9 @@ class Data:
             arg = num(en.get(f"EffectArg_{i}"))
             if kind == 3 and arg:            # an equip spell
                 self.read_spell(str(arg), out, depth + 1, seen)
-            elif kind == 4 and points:       # resistance
-                key = RESIST.get(arg)
-                if key:
+            elif kind == 4 and points:       # resistance: the school's number, 0 armor (a kit)
+                if 0 <= arg <= 6:
+                    key = f"RESISTANCE{arg}_NAME"
                     s[key] = s.get(key, 0) + points
             elif kind == 5 and points:       # a stat
                 key = ITEM_MODS.get(arg)

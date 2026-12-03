@@ -43,6 +43,11 @@ local API = {}
 _G.AuctionArmory = API
 API.VERSION = 1
 
+-- AuctionArmory's own namespace, for a companion addon kept outside this repository that
+-- builds on its parts (widgets, the request queue, events, saved data). Not a stable
+-- interface: it changes with AuctionArmory, without notice.
+API.Internals = ns
+
 function API.RegisterScorer(scorer)
 	if type(scorer) ~= "table" or current then return false end
 	current = scorer

@@ -4,7 +4,7 @@ How to keep the addon working. What it does and why is in `DESIGN.md`.
 
 ## License
 
-AuctionArmory, AuctionArmory_Pawn, AuctionArmory_Professions and AuctionArmory_Selling are free software under the GNU Lesser General Public
+AuctionArmory, AuctionArmory_Pawn and AuctionArmory_Professions are free software under the GNU Lesser General Public
 License, version 3 or (at your option) any later version. The LGPL is a set of extra
 permissions on top of the GPL, so both texts ship together: `COPYING.LESSER` (the LGPL) and
 `COPYING` (the GPL), at the top of the repository and in each addon folder, so a release zip
@@ -30,20 +30,15 @@ ADDONS="/games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_fore
 ln -s ~/src/AuctionArmory/AuctionArmory      "$ADDONS/AuctionArmory"
 ln -s ~/src/AuctionArmory/AuctionArmory_Pawn "$ADDONS/AuctionArmory_Pawn"
 ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Professions"
-ln -s ~/src/AuctionArmory/AuctionArmory_Selling "$ADDONS/AuctionArmory_Selling"
 ```
 
 - `AuctionArmory/`: the addon
 - `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below)
 - `AuctionArmory_Professions/`: the crafter: bind-on-pickup gear the professions make (see
   "Crafts" below). It depends on AuctionArmory only and loads with it.
-- `AuctionArmory_Selling/`: the seller: what gear is worth, for the Sell tab (see "Selling"
-  below). It depends on AuctionArmory only and loads with it. Its data file is made on your
-  computer and is not in the repository.
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
 
-A release is a zip of the four addon folders side by side. AuctionArmory_Selling goes without
-`SellData.lua` (other people's data): each player builds their own.
+A release is a zip of the three addon folders side by side.
 
 ## Checks to run after any change
 
@@ -52,12 +47,17 @@ From the repository's top folder:
 ```sh
 lua5.1 tools/test.lua         # offline tests: Compare, Results, Plan (against brute force), Consumables
 lua5.1 tools/test-crafts.lua  # offline tests: crafting costs, and the generated craft data
-lua5.1 tools/test-selling.lua # offline tests: links, the models, worth, the advice, and SellData.lua
 lua5.1 tools/smoke.lua        # loads every TOC file against a stand-in game and drives the main flows
 ```
 
 `tools/smoke.lua` only catches load errors, typos and broken wiring. It proves nothing about the
 real client, so a change to anything that talks to the game still needs a look in-game.
+
+**Companion addons kept elsewhere.** AuctionArmory hands its own namespace out as
+`AuctionArmory.Internals`, for an addon outside this repository that builds on its parts. It is
+not a stable interface. Such an addon can run its own checks inside the smoke test's stand-in
+game: `AUCTIONARMORY_SMOKE=path/to/its-smoke.lua lua5.1 tools/smoke.lua` (the hook is described
+where `tools/smoke.lua` reads it). Run that too after changing anything such an addon uses.
 
 ## Scorers
 
@@ -103,38 +103,6 @@ It downloads eight tables from wago.tools (product `wowf`) and rewrites
 bind-on-pickup gear (369 with a recipe item; the rest come from a trainer or a quest), 81
 materials that can be made, and 33 vendor reagents. The skill a recipe asks for is the recipe
 item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in this build.
-
-## Selling
-
-AuctionArmory_Selling hands itself over with `AuctionArmory.RegisterSeller(seller)`; the
-contract is at the top of `AuctionArmory/Sell.lua`. It has no saved data. The Sell tab's post
-duration is `AuctionArmoryDB.sell.duration` (1 = 12 h, 2 = 24 h, 3 = 48 h).
-
-The advice's numbers are the constants at the top of `AuctionArmory/SellAdvice.lua`: the sale
-chance a post is assumed to have (`CHANCE`, 0.5: a guess), the least gain over a vendor
-(`MIN_GAIN`, 5 silver), when someone else's price means hold (`HOLD`, 85% of worth), and the
-deposit when the game won't say it (`DEPOSIT_DAY`, 60% of the vendor price a day, measured on
-Forever). How worth weighs a variant's own price against the estimate is `WEIGHT` and
-`DAYS_CAP` at the top of `AuctionArmory_Selling/Model.lua`.
-
-## Building the price data
-
-`AuctionArmory_Selling/SellData.lua` is made from an UltimateAH history database
-(`history.db`, per auction house and day the lowest ask of every item and variant) and the
-game's tables on wago.tools. Download a fresh `history.db` first: the data is only as recent as
-it. Then:
-
-```sh
-python3 tools/make-sell-data.py --history PATH/history.db              # EU, house 113 (Horde, PvP)
-python3 tools/make-sell-data.py --history PATH/history.db --region eu --house 114
-lua5.1 tools/test-selling.lua                                           # then /reload in the game
-```
-
-It needs numpy and scikit-learn (`pacman -S python-scikit-learn`, or a virtualenv). It prints
-the models' error on items they weren't trained on (16% and 21% on 22 November to 3 December)
-and checks that its written trees give scikit-learn's prices. Downloads are kept in `--cache`
-(default: a temporary folder). **Don't commit `SellData.lua`** (`.gitignore` has it): it is
-UltimateAH's and Blizzard's data, and the repository is public.
 
 ## After a Pawn update
 
@@ -239,18 +207,10 @@ The code checks these, and falls back where it can, but nobody has watched them 
 - Crafts: the materials box's Buy on a line asks `StartCommoditiesPurchase` for the count the
   craft needs with no search first, and counts what is for sale only after
   `COMMODITY_PRICE_UNAVAILABLE`. That the server answers too many with that event is assumed.
-- Selling: links carry the suffix as bonus ID 13 fields in (`item:10058::::::::14:1484::11:1:12747`),
-  the same number UltimateAH keys variants by. Read from real saved links; not yet seen in
-  an auction's link.
-- Selling: `C_AuctionHouse.GetItemKeyFromItem` for a bag slot, and an item search with that key
-  returning that variant's auctions (or the item's, which the bonus comparison sorts out; up to
-  5 pages are read).
-- Selling: `C_AuctionHouse.PostItem(location, duration, 1, nil, buyout)` from the second click,
-  `CalculateItemDeposit`, and `C_Container.GetContainerItemInfo` giving `isBound`.
 
 ## Files outside the addons
 
-- `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`, `tools/test-selling.lua`: offline tests
+- `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`: offline tests
 - `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does)
-- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-sell-data.py`, `tools/make-textures.py`: generators
+- `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-textures.py`: generators
 - `.luarc.json`: tells the editor's Lua server this is Lua 5.1 with WoW globals
