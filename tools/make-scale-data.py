@@ -38,33 +38,34 @@ UA = {"User-Agent": "AuctionArmory-data-script"}
 OUT = os.path.join("AuctionArmory_Pawn", "ScaleData.lua")
 
 # Swing Timer's spec -> Pawn's class file name, class ID, spec ID (Pawn Forever numbers them the same
-# way), kind of scale.
+# way), kind of scale, the spec's name. The default build of a spec is named after the spec alone
+# ("Paladin: Retribution"); the others keep Swing Timer's build name ("Warrior: Fury (two-hander)").
 SPECS = {
-    "warrior-arms":         ("WARRIOR", 1, 1, "melee"),
-    "warrior-fury":         ("WARRIOR", 1, 2, "melee"),
-    "paladin-holy":         ("PALADIN", 2, 1, "healer"),
-    "paladin-retribution":  ("PALADIN", 2, 3, "melee"),
-    "hunter-beast-mastery": ("HUNTER", 3, 1, "hunter"),
-    "hunter-marksmanship":  ("HUNTER", 3, 2, "hunter"),
-    "hunter-survival":      ("HUNTER", 3, 3, "hunter"),
-    "rogue-assassination":  ("ROGUE", 4, 1, "melee"),
-    "rogue-combat":         ("ROGUE", 4, 2, "melee"),
-    "rogue-subtlety":       ("ROGUE", 4, 3, "melee"),
-    "priest-discipline":    ("PRIEST", 5, 1, "healer"),
-    "priest-holy":          ("PRIEST", 5, 2, "healer"),
-    "priest-shadow":        ("PRIEST", 5, 3, "caster"),
-    "shaman-elemental":     ("SHAMAN", 7, 1, "caster"),
-    "shaman-enhancement":   ("SHAMAN", 7, 2, "melee"),
-    "shaman-restoration":   ("SHAMAN", 7, 3, "healer"),
-    "mage-arcane":          ("MAGE", 8, 1, "caster"),
-    "mage-fire":            ("MAGE", 8, 2, "caster"),
-    "mage-frost":           ("MAGE", 8, 3, "caster"),
-    "warlock-affliction":   ("WARLOCK", 9, 1, "caster"),
-    "warlock-demonology":   ("WARLOCK", 9, 2, "caster"),
-    "warlock-destruction":  ("WARLOCK", 9, 3, "caster"),
-    "druid-balance":        ("DRUID", 11, 1, "caster"),
-    "druid-feral-dps":      ("DRUID", 11, 2, "melee"),
-    "druid-restoration":    ("DRUID", 11, 4, "healer"),
+    "warrior-arms":         ("WARRIOR", 1, 1, "melee", "Arms"),
+    "warrior-fury":         ("WARRIOR", 1, 2, "melee", "Fury"),
+    "paladin-holy":         ("PALADIN", 2, 1, "healer", "Holy"),
+    "paladin-retribution":  ("PALADIN", 2, 3, "melee", "Retribution"),
+    "hunter-beast-mastery": ("HUNTER", 3, 1, "hunter", "Beast Mastery"),
+    "hunter-marksmanship":  ("HUNTER", 3, 2, "hunter", "Marksmanship"),
+    "hunter-survival":      ("HUNTER", 3, 3, "hunter", "Survival"),
+    "rogue-assassination":  ("ROGUE", 4, 1, "melee", "Assassination"),
+    "rogue-combat":         ("ROGUE", 4, 2, "melee", "Combat"),
+    "rogue-subtlety":       ("ROGUE", 4, 3, "melee", "Subtlety"),
+    "priest-discipline":    ("PRIEST", 5, 1, "healer", "Discipline"),
+    "priest-holy":          ("PRIEST", 5, 2, "healer", "Holy"),
+    "priest-shadow":        ("PRIEST", 5, 3, "caster", "Shadow"),
+    "shaman-elemental":     ("SHAMAN", 7, 1, "caster", "Elemental"),
+    "shaman-enhancement":   ("SHAMAN", 7, 2, "melee", "Enhancement"),
+    "shaman-restoration":   ("SHAMAN", 7, 3, "healer", "Restoration"),
+    "mage-arcane":          ("MAGE", 8, 1, "caster", "Arcane"),
+    "mage-fire":            ("MAGE", 8, 2, "caster", "Fire"),
+    "mage-frost":           ("MAGE", 8, 3, "caster", "Frost"),
+    "warlock-affliction":   ("WARLOCK", 9, 1, "caster", "Affliction"),
+    "warlock-demonology":   ("WARLOCK", 9, 2, "caster", "Demonology"),
+    "warlock-destruction":  ("WARLOCK", 9, 3, "caster", "Destruction"),
+    "druid-balance":        ("DRUID", 11, 1, "caster", "Balance"),
+    "druid-feral-dps":      ("DRUID", 11, 2, "melee", "Feral Cat"),
+    "druid-restoration":    ("DRUID", 11, 4, "healer", "Restoration"),
 }
 CLASS_NAMES = {"WARRIOR": "Warrior", "PALADIN": "Paladin", "HUNTER": "Hunter", "ROGUE": "Rogue",
                "PRIEST": "Priest", "SHAMAN": "Shaman", "MAGE": "Mage", "WARLOCK": "Warlock",
@@ -105,7 +106,7 @@ def Weights(build):
 
 def Build(build):
     spec, variant = build["specId"], build["variantId"]
-    cls, _, _, kind = SPECS[spec]
+    cls, _, _, kind, _ = SPECS[spec]
     s = Weights(build)
     at60, leveling = {}, {}
 
@@ -198,12 +199,12 @@ def main():
         if (spec, variant) in SKIP:
             skipped.append("%s: %s" % (build["build"], SKIP[(spec, variant)]))
             continue
-        cls, classID, specID, _ = SPECS[spec]
+        cls, classID, specID, _, specName = SPECS[spec]
         at60, leveling = Build(build)
         first = spec not in seen  # the first build listed for a spec is the one shown by default
         seen.add(spec)
         lines.append('\t{ key = "%s_%s", classID = %d, specID = %d, label = "%s: %s",%s'
-                     % (cls, variant, classID, specID, CLASS_NAMES[cls], build["build"],
+                     % (cls, variant, classID, specID, CLASS_NAMES[cls], specName if first else build["build"],
                         " default = true," if first else ""))
         lines.append("\t\tat60 = %s," % Lua(at60))
         lines.append("\t\tleveling = %s }," % Lua(leveling))

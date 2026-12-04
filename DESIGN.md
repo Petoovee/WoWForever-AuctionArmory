@@ -146,8 +146,10 @@ any scale.
 - **Leveling:** each scale has its level-60 weights and what leveling adds (stamina, armor, a
   wand, a healer's damage spells). The addition counts in full at level 10 and fades to nothing
   by 60, recomputed at each level-up; Pawn Forever instead switches once, at 60.
-- **One default per talent tree:** the first build Swing Timer lists for it. The others (Fury
-  with a two-hander, Frostfire...) are there to switch on in Pawn. Each scale sets `ClassID`,
+- **One default per talent tree:** the first build Swing Timer lists for it, named after the
+  spec alone ("Paladin: Retribution", though Swing Timer's build is "Retribution (Unsealed
+  Wrath)"). The others keep Swing Timer's build name ("Warrior: Fury (two-hander)") and are
+  there to switch on in Pawn. Each scale sets `ClassID`,
   `SpecID` and `Role`, which AuctionArmory_Pawn's default scale reads.
 - **Left out:** tanks (the sims measure threat only; stamina comes out 0) and Shockadin (its
   spell damage isn't measured). A character that showed only a tank scale gets its class's
