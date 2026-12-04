@@ -3,7 +3,8 @@
 AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. It scores gear
 through a scorer addon (AuctionArmory_Pawn, which uses the player's Pawn scales) and shows the
 best buys slot by slot. With AuctionArmory_Professions it also lists the bind-on-pickup gear
-the character's professions can make, priced by its materials. It can put together the
+the character's professions can make, priced by its materials. AuctionArmory_Scales gives
+Pawn scales built from simulated stat weights. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
 
 **Status:** built (version 1.0.0). The offline tests and the smoke test pass; it has not been
@@ -51,7 +52,8 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 
 ## 2. Scoring: a scorer addon
 
-AuctionArmory never holds weights of its own. Every score comes from a **scorer**: a separate
+AuctionArmory never holds weights of its own (AuctionArmory_Scales hands Pawn scales, below;
+AuctionArmory reads them through Pawn like any other). Every score comes from a **scorer**: a separate
 addon in its own folder, loaded on demand. AuctionArmory_Pawn is the one there is; another
 can replace it without both being loaded at once.
 
@@ -124,6 +126,31 @@ time, so the numbers always match what Pawn shows in its own tooltips.
   consumable's score is in the same points as gear. A chance that only works with weapons or
   only with spells counts on a scale of that kind: a caster's scale weighs Intellect, Spirit,
   spell damage and healing above Strength, Agility and attack power.
+
+### AuctionArmory_Scales
+
+A Pawn scale provider (`## Dependencies: Pawn`; it loads with Pawn, not on demand), because
+Pawn's stock Forever scales and Pawn Forever's don't hold up: Pawn Forever's leveling scales
+triple stamina for every spec, so its leveling Protection scale counts 1 stamina as 10 strength.
+
+- **Where the weights come from:** Swing Timer's simulated weights (WoWSims Forever, level 60,
+  raid target), turned into `ScaleData.lua` by `tools/make-scale-data.py`. What the sims don't
+  measure is filled by rules at the top of that script, each with its source: hit at the cap =
+  crit, melee expertise = hit, 1 weapon DPS = 14 attack power (forms included: Forever's
+  druid forms use weapon DPS), school damage as Pawn Forever splits it, Retribution's spell
+  damage from WoW Handbook.
+- **Leveling:** each scale has its level-60 weights and what leveling adds (stamina, armor, a
+  wand, a healer's damage spells). The addition counts in full at level 10 and fades to nothing
+  by 60, recomputed at each level-up; Pawn Forever instead switches once, at 60.
+- **One default per talent tree:** the first build Swing Timer lists for it. The others (Fury
+  with a two-hander, Frostfire...) are there to switch on in Pawn. Each scale sets `ClassID`,
+  `SpecID` and `Role`, which AuctionArmory_Pawn's default scale reads.
+- **Left out:** tanks (the sims measure threat only; stamina comes out 0) and Shockadin (its
+  spell damage isn't measured). A character that showed only a tank scale gets its class's
+  first scale.
+- **Swapping in, once per character:** the class's shown scales from other providers are
+  hidden, and this addon's scale for each tree they covered is shown. Other classes' scales
+  and the player's own are left alone; afterwards the choices are the player's.
 
 ---
 
@@ -533,13 +560,22 @@ The crafter, `AuctionArmory_Professions/`:
 | `Cost.lua` | what a character can craft and what it costs: cheapest source per material, made materials followed down, the recipe | no | 250 |
 | `Professions.lua` | what each character knows (professions, ranks, recipes, the profession window), vendor prices seen at merchants, the crafter contract | yes | 300 |
 
+The scales, `AuctionArmory_Scales/`:
+
+| File | Owns | Game calls? | ~Lines |
+|---|---|---|---|
+| `ScaleData.lua` | generated, not written by hand | no | data |
+| `Scales.lua` | the Pawn scale provider: weights for the character's level, the one-time swap, level-ups | yes | 120 |
+
 Outside the addons, at the repository's top:
 - `tools/test.lua`: offline tests of the files with no game calls (Compare, Results, Plan,
   Consumables), run with `lua5.1`. Plan is checked against brute force.
 - `tools/test-crafts.lua`: offline tests of AuctionArmory_Professions' Cost, and of the
   generated craft data
+- `tools/test-scales.lua`: offline tests of AuctionArmory_Scales: the generated data, the fade
+  with level, the swap in a stand-in Pawn
 - `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-variant-data.py`,
-  `tools/make-textures.py`
+  `tools/make-scale-data.py`, `tools/make-textures.py`
 - `NOTES.md`: how to maintain it (regenerating data, re-running tests after a Pawn update).
 
 ---

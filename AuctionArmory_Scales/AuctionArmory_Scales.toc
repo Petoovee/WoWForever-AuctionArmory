@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: AuctionArmory: Scales
+## Notes: Pawn scales for WoW Forever from simulated stat weights, following your level while you level.
+## Author: petoovee
+## Version: 1.0.0
+## X-License: LGPL-3.0-or-later
+## Dependencies: Pawn
+## SavedVariables: AuctionArmory_ScalesDB
+## Group: AuctionArmory
+## IconTexture: Interface\AddOns\AuctionArmory\Textures\Icon
+## Category: Equipment
+
+ScaleData.lua
+Scales.lua
