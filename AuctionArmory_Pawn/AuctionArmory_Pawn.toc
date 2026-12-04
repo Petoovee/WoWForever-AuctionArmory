@@ -2,7 +2,7 @@
 ## Title: AuctionArmory: Pawn
 ## Notes: Scores AuctionArmory's lists with your Pawn scales, and can add AA leveling scales to Pawn. AuctionArmory loads it when it is the chosen scorer.
 ## Author: petoovee
-## Version: 1.1.0
+## Version: 1.1.1
 ## X-License: LGPL-3.0-or-later
 ## Dependencies: AuctionArmory, Pawn
 ## LoadOnDemand: 1

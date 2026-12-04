@@ -2,7 +2,7 @@
 ## Title: AuctionArmory
 ## Notes: Finds gear upgrades on the auction house, scored by a scorer addon (AuctionArmory_Pawn uses your Pawn scales), puts together the best set for a budget, and lists the consumables worth buying.
 ## Author: petoovee
-## Version: 1.1.0
+## Version: 1.1.1
 ## X-License: LGPL-3.0-or-later
 ## SavedVariables: AuctionArmoryDB
 ## SavedVariablesPerCharacter: AuctionArmoryCharDB

@@ -40,12 +40,21 @@ ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Profe
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
 
 A release is a zip of the three addon folders side by side.
-Build it from what is committed (so nothing stray goes in), after bumping `## Version` in all
-three TOC files:
+To release: bump `## Version` in all three TOC files, commit, then push a tag of that
+version. CurseForge packages the tag (`.pkgmeta` lifts the three folders to the top of the zip
+and leaves the tools and notes out); "alpha" or "beta" in a tag makes that kind of file. This
+needs the repository's webhook to CurseForge (an API token from CurseForge, added as a webhook
+in the GitHub repository's settings).
 
 ```sh
-V=1.1.0
-git archive --format=zip -o "$ADDONS/AuctionArmory-$V.zip" HEAD \
+V=1.1.1
+git tag -a "v$V" -m "AuctionArmory $V" && git push origin "v$V"
+```
+
+The same zip by hand, from what is committed (for an upload without the webhook):
+
+```sh
+git archive --format=zip -o "$ADDONS/AuctionArmory-$V.zip" "v$V" \
   AuctionArmory AuctionArmory_Pawn AuctionArmory_Professions
 ```
 
