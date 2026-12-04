@@ -112,7 +112,7 @@ for _, scale in ipairs(Data) do
 	if scale.default then
 		local tree = scale.classID .. ":" .. scale.specID
 		Check(not defaults[tree], scale.key .. ": one default per tree")
-		Check(not scale.label:find("%("), scale.key .. ": a default is named after its spec alone")
+		Check(scale.label:match("^%a+: [%a ]+ %(AA%)$"), scale.key .. ": a default is named after its spec alone, tagged")
 		defaults[tree] = true
 	end
 	Check(scale.at60.Strength == 1 or scale.at60.Agility == 1 or scale.at60.SpellDamage == 1 or scale.at60.Healing == 1,
@@ -120,8 +120,8 @@ for _, scale in ipairs(Data) do
 	Check(scale.at60.Stamina and scale.at60.Stamina < 1 and scale.leveling.Stamina, scale.key .. ": stamina, more while leveling")
 end
 local ret = byKey.PALADIN_ret
-Check(ret and ret.label == "Paladin: Retribution", "Retribution: named after the spec")
-Check(byKey.WARRIOR_fury2h and byKey.WARRIOR_fury2h.label == "Warrior: Fury (two-hander)", "another build keeps its name")
+Check(ret and ret.label == "Paladin: Retribution (AA)", "Retribution: named after the spec, tagged")
+Check(byKey.WARRIOR_fury2h and byKey.WARRIOR_fury2h.label == "Warrior: Fury (two-hander) (AA)", "another build keeps its name, tagged")
 Check(ret and ret.at60.MeleeDps > 5 and ret.at60.Stamina < 0.2, "Retribution: weapon DPS well above stamina")
 Check(byKey.DRUID_cat and byKey.DRUID_cat.at60.MeleeDps > 5, "Feral Cat: weapon DPS counts in forms")
 Check(byKey.PRIEST_disc and byKey.PRIEST_disc.at60.RangedDps == nil and byKey.PRIEST_disc.leveling.RangedDps,
