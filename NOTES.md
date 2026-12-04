@@ -4,7 +4,7 @@ How to keep the addon working. What it does and why is in `DESIGN.md`.
 
 ## License
 
-AuctionArmory, AuctionArmory_Pawn, AuctionArmory_Professions and AuctionArmory_Scales are free software under the GNU Lesser General Public
+AuctionArmory, AuctionArmory_Pawn and AuctionArmory_Professions are free software under the GNU Lesser General Public
 License, version 3 or (at your option) any later version. The LGPL is a set of extra
 permissions on top of the GPL, so both texts ship together: `COPYING.LESSER` (the LGPL) and
 `COPYING` (the GPL), at the top of the repository and in each addon folder, so a release zip
@@ -30,18 +30,16 @@ ADDONS="/games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_fore
 ln -s ~/src/AuctionArmory/AuctionArmory      "$ADDONS/AuctionArmory"
 ln -s ~/src/AuctionArmory/AuctionArmory_Pawn "$ADDONS/AuctionArmory_Pawn"
 ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Professions"
-ln -s ~/src/AuctionArmory/AuctionArmory_Scales "$ADDONS/AuctionArmory_Scales"
 ```
 
 - `AuctionArmory/`: the addon
-- `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below)
+- `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below), with the
+  AA leveling scales it can add to Pawn (see "Regenerating the scales" below)
 - `AuctionArmory_Professions/`: the crafter: bind-on-pickup gear the professions make (see
   "Crafts" below). It depends on AuctionArmory only and loads with it.
-- `AuctionArmory_Scales/`: Pawn scales from simulated stat weights (see "Regenerating the
-  scales" below). It depends on Pawn only; AuctionArmory uses its scales like any other.
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
 
-A release is a zip of the four addon folders side by side.
+A release is a zip of the three addon folders side by side.
 
 ## Checks to run after any change
 
@@ -119,11 +117,12 @@ item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in thi
    those go, the field lists nothing, or the default falls back to the first scale.
 3. The change watcher (`Snapshot` in `AuctionArmory_Pawn/Pawn.lua`) reads `Scale.Values`,
    `Scale.PerCharacterOptions`, `DoNotShow1HUpgrades` and `DoNotShow2HUpgrades`.
-4. AuctionArmory_Scales registers its scales with `PawnAddPluginScaleProvider`,
+4. The AA leveling scales (`AuctionArmory_Pawn/Scales.lua`) register with `PawnAddPluginScaleProvider`,
    `PawnAddPluginScale`, `PawnGetProviderScaleName`, `PawnFindScaleTemplate` and
    `PawnGetStatValuesForTemplate`, shows and hides them with `PawnIsScaleVisible` and
    `PawnSetScaleVisible`, and refreshes after a level-up with `PawnRecalculateScaleTotal`,
-   `PawnClearCache` and `PawnResetTooltips`. Check those still exist too. Its scales' stat
+   `PawnClearCache` and `PawnResetTooltips`. Check those still exist too: without one of
+   the first ten (its `NAMES` list) the setting isn't offered. Its scales' stat
    names (`CritRating` per 1%, `MeleeDps`, `FeralAp`...) are Pawn's on Forever.
 5. Run the checks above.
 
@@ -136,22 +135,29 @@ python3 tools/make-scale-data.py                      # downloads the latest sta
 python3 tools/make-scale-data.py --json saved-copy.json
 ```
 
-It rewrites `AuctionArmory_Scales/ScaleData.lua` and lists the builds it left out (tanks, whose
+It rewrites `AuctionArmory_Pawn/ScaleData.lua` and lists the builds it left out (tanks, whose
 sims measure threat only, and Shockadin, whose spell damage isn't measured). The rules that fill
 what the sims don't measure (hit at the cap, expertise, weapon DPS, school damage, stamina while
 leveling...) are at the top of the script, with where each comes from; change them there. The
 3 December 2026 sims give 36 scales. If Swing Timer renames a spec, the script stops and names
 the one it can't find.
 
-In the game, the weights follow the character's level: `leveling` counts in full at level 10 and
-fades to nothing by 60. Each character gets the addon's scales once, at its first login with the
-addon, in place of the ones it showed for its class (Pawn's stock scales, Pawn Forever's); after
-that, Pawn's Scale tab is the player's. That swap assumes Pawn's automatic scale choice is off,
-as it is on every character here: with it on, Pawn shows every provider's scale for the tree.
+In the game they are the setting "Add AA Leveling Scales", under Pawn in AuctionArmory's settings
+(off by default; saved in `AuctionArmory_PawnDB`). The weights follow the character's level:
+`leveling` counts in full at level 10 and fades to nothing by 60. On, each character gets them
+once, at its first login with the setting on, in place of the ones it showed for its class
+(Pawn's stock scales, Pawn Forever's); what was swapped is kept per character, and Pawn's Scale
+tab is the player's afterwards. Off undoes the swap: the played character at once, the others at
+their next login. Pawn can't drop a provider within a session, so the scales stay listed in Pawn
+(switched off) until a reload. The swap assumes Pawn's automatic scale choice is off, as it is on
+every character here: with it on, Pawn shows every provider's scale for the tree.
 
-Pawn Forever still has a job without its scales: its `Parsing.lua` teaches Pawn the Forever
-tooltip lines Pawn reads as 0 (mana per 5, block value, ranged attack power...). Keep it
-installed until those patterns live somewhere else.
+They don't need Pawn Forever: without it, Pawn scores items on them all the same, it just reads
+the Forever tooltip lines Pawn Forever teaches it as 0.
+
+With Pawn Forever installed it still has a job without its scales: its `Parsing.lua` teaches Pawn
+those Forever lines (mana per 5 in Forever's wording, block value, ranged attack power, split
+crit, zone bonuses...). Its patterns stay in Pawn Forever.
 
 ## Regenerating the consumable data
 

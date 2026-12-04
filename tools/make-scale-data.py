@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes AuctionArmory_Scales/ScaleData.lua: Pawn scales for WoW Forever, from simulated stat weights.
+"""Writes AuctionArmory_Pawn/ScaleData.lua: the AA leveling scales, Pawn scales for WoW Forever, from simulated stat weights.
 
 Source: Swing Timer's stat weights (https://swingtimer.com/wow-forever/stat-weights/), simulated at
 level 60 against a level 63 raid target with WoWSims Forever (healers: Forever Sims and a reference
@@ -35,7 +35,7 @@ import urllib.request
 
 SOURCE = "https://swingtimer.com/data/answers/stat-weights.json"
 UA = {"User-Agent": "AuctionArmory-data-script"}
-OUT = os.path.join("AuctionArmory_Scales", "ScaleData.lua")
+OUT = os.path.join("AuctionArmory_Pawn", "ScaleData.lua")
 
 # Swing Timer's spec -> Pawn's class file name, class ID, spec ID (Pawn Forever numbers them the same
 # way), kind of scale.
@@ -185,9 +185,9 @@ def main():
            meta["fights"]),
         "-- filled as the script says. Main stat = 1. at60: the weights at level 60. leveling: added at",
         "-- level 10, fading to nothing by level 60.",
-        "local _, S = ...",
-        "S.Computed = %s" % json.dumps(meta["computed"]),
-        "S.Scales = {",
+        "local _, ns = ...",
+        "ns.ScaleDataComputed = %s" % json.dumps(meta["computed"]),
+        "ns.ScaleData = {",
     ]
     seen, skipped = set(), []
     for build in data["builds"]:

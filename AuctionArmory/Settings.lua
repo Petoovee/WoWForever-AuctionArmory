@@ -1,7 +1,7 @@
 -- AuctionArmory: Settings
 -- The settings page, a page in the game's own Settings window (AddOns list), opened from
--- the button on the tabs. It holds the bag-arrow switch and the scorer to use. Everything
--- else lives on the tabs.
+-- the button on the tabs. It holds the scorer to use and, under the loaded one, that scorer's
+-- own settings (Options in Scorer.lua). Everything else lives on the tabs.
 
 local _, ns = ...
 local S = {}
@@ -10,6 +10,7 @@ ns.Settings = S
 local W = ns.Widgets
 local panel, category
 local scorerTicks = {}
+local optionTicks, optionNotes = {}, {}
 local scorerHeading, scorerNote, reload
 
 local function Refresh()
@@ -20,7 +21,10 @@ local function Refresh()
 	local loaded = ns.Scorer.Chosen()
 	local want = ns.db.scorer or (loaded and loaded.addon)
 	for _, t in ipairs(scorerTicks) do t:Hide() end
+	for _, t in ipairs(optionTicks) do t:Hide() end
+	for _, n in ipairs(optionNotes) do n:Hide() end
 	local y = -92
+	local shownOption = 0
 	for i, s in ipairs(installed) do
 		local t = scorerTicks[i]
 		if not t then
@@ -37,6 +41,44 @@ local function Refresh()
 		t:SetChecked(s.addon == want)
 		t:Show()
 		y = y - 24
+		-- The loaded scorer's own settings, indented under it. They take effect at once.
+		if loaded and s.addon == loaded.addon then
+			for _, o in ipairs(ns.Scorer.Options()) do
+				shownOption = shownOption + 1
+				local ot = optionTicks[shownOption]
+				if not ot then
+					ot = W.Tick(panel, "", function(on, self)
+						local ok, err = pcall(self.option.Set, on and true or false)
+						if not ok then
+							local handler = geterrorhandler and geterrorhandler()
+							if handler then handler(err) end
+						end
+						Refresh()
+					end)
+					optionTicks[shownOption] = ot
+					local note = W.Text(panel, 11, "dim")
+					note:SetWidth(480)
+					note:SetWordWrap(true)
+					optionNotes[shownOption] = note
+				end
+				ot.option = o
+				ot:SetLabel(o.label)
+				ot:ClearAllPoints()
+				ot:SetPoint("TOPLEFT", 40, y)
+				local okGet, on = pcall(o.Get)
+				ot:SetChecked(okGet and on == true)
+				ot:Show()
+				y = y - 22
+				local note = optionNotes[shownOption]
+				if o.note then
+					note:SetText(o.note)
+					note:ClearAllPoints()
+					note:SetPoint("TOPLEFT", 62, y)
+					note:Show()
+					y = y - (note:GetStringHeight() or 12) - 6
+				end
+			end
+		end
 	end
 	local switching = loaded and want ~= loaded.addon
 	if #installed == 0 then

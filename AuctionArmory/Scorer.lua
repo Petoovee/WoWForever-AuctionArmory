@@ -14,6 +14,8 @@
 --   ItemValue(link, scale)         the item's points; nil while it loads; 0 for no record
 --   StatsValue(stats, scale, hasMana)  optional: points for a set of stats (consumables)
 --   WeaponOptions(scale)           optional: { oneHand = bool, twoHand = bool }
+--   Options()                      optional: its settings, shown under it on the settings page:
+--                                  { { label, note (optional), Get() -> bool, Set(bool) }, ... }
 -- and tells AuctionArmory when it is ready (ScorerReady) and when its scales changed
 -- (ScoresChanged). A card is plain data: key, class, classID, level, tree, and so on.
 
@@ -180,6 +182,18 @@ end
 function S.StatsValue(stats, scale, hasMana)
 	local v = Call("StatsValue", stats, scale, hasMana)
 	return type(v) == "number" and v or nil
+end
+
+-- The loaded scorer's settings (Options above); entries missing a part are left out.
+function S.Options()
+	local list = Call("Options")
+	local out = {}
+	for _, o in ipairs(type(list) == "table" and list or {}) do
+		if type(o) == "table" and type(o.label) == "string" and type(o.Get) == "function" and type(o.Set) == "function" then
+			out[#out + 1] = o
+		end
+	end
+	return out
 end
 
 function S.WeaponOptions(scale)

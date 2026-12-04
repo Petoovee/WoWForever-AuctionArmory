@@ -2,9 +2,9 @@
 -- Swing Timer's simulated stat weights, computed 2026-12-03 (WoWSims Forever 403367c; 20000 fights a stat), with the gaps
 -- filled as the script says. Main stat = 1. at60: the weights at level 60. leveling: added at
 -- level 10, fading to nothing by level 60.
-local _, S = ...
-S.Computed = "2026-12-03"
-S.Scales = {
+local _, ns = ...
+ns.ScaleDataComputed = "2026-12-03"
+ns.ScaleData = {
 	{ key = "WARRIOR_arms", classID = 1, specID = 1, label = "Warrior: Arms", default = true,
 		at60 = { Agility = 0.8875, Ap = 0.463, Armor = 0.005, CritRating = 16.31, ExpertiseRating = 5.723, HasteRating = -0.1588, HitRating = 5.723, MeleeDps = 6.481, Stamina = 0.15, Strength = 1 },
 		leveling = { Armor = 0.01, Stamina = 0.25 } },

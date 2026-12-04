@@ -1,14 +1,17 @@
 ## Interface: 16001
 ## Title: AuctionArmory: Pawn
-## Notes: Scores AuctionArmory's lists with your Pawn scales. AuctionArmory loads it when it is the chosen scorer.
+## Notes: Scores AuctionArmory's lists with your Pawn scales, and can add AA leveling scales to Pawn. AuctionArmory loads it when it is the chosen scorer.
 ## Author: petoovee
 ## Version: 1.0.0
 ## X-License: LGPL-3.0-or-later
 ## Dependencies: AuctionArmory, Pawn
 ## LoadOnDemand: 1
+## SavedVariables: AuctionArmory_PawnDB
 ## Group: AuctionArmory
 ## X-AuctionArmory-Scorer: Pawn
 ## IconTexture: Interface\AddOns\AuctionArmory\Textures\Icon
 ## Category: Auctions
 
+ScaleData.lua
+Scales.lua
 Pawn.lua
