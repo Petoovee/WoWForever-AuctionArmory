@@ -40,6 +40,14 @@ ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Profe
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
 
 A release is a zip of the three addon folders side by side.
+Build it from what is committed (so nothing stray goes in), after bumping `## Version` in all
+three TOC files:
+
+```sh
+V=1.1.0
+git archive --format=zip -o "$ADDONS/AuctionArmory-$V.zip" HEAD \
+  AuctionArmory AuctionArmory_Pawn AuctionArmory_Professions
+```
 
 ## Checks to run after any change
 
