@@ -7,7 +7,7 @@ the character's professions can make, priced by its materials. AuctionArmory_Paw
 add Pawn scales built from simulated stat weights. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
 
-**Status:** built (version 1.1.1). The offline tests and the smoke test pass; it has not been
+**Status:** built (version 1.1.2). The offline tests and the smoke test pass; it has not been
 tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
 Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn).

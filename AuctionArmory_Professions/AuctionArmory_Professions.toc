@@ -2,7 +2,7 @@
 ## Title: AuctionArmory: Professions
 ## Notes: Adds the bind-on-pickup gear your professions can make to AuctionArmory's Upgrades list, priced by its materials, and by its recipe when you don't know it yet.
 ## Author: petoovee
-## Version: 1.1.1
+## Version: 1.1.2
 ## X-License: LGPL-3.0-or-later
 ## Dependencies: AuctionArmory
 ## Group: AuctionArmory
