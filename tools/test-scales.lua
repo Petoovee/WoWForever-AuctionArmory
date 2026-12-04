@@ -60,9 +60,16 @@ local function Opts(name)
 	s.PerCharacterOptions[PawnPlayerFullName] = s.PerCharacterOptions[PawnPlayerFullName] or {}
 	return s.PerCharacterOptions[PawnPlayerFullName]
 end
+-- Pawn's per-session bookkeeping of a scale (error check, totals and best gems): a scale shown
+-- without it breaks Pawn's tooltips and bag icons.
+local checked, totalled, shownUnsettled = {}, {}, 0
 function _G.PawnIsScaleVisible(name) return Opts(name).Visible == true end
-function _G.PawnSetScaleVisible(name, v) Opts(name).Visible = v end
-function _G.PawnRecalculateScaleTotal() end
+function _G.PawnSetScaleVisible(name, v)
+	if v and not (checked[name] and totalled[name]) then shownUnsettled = shownUnsettled + 1 end
+	Opts(name).Visible = v
+end
+function _G.PawnCorrectScaleErrors(name) checked[name] = true end
+function _G.PawnRecalculateScaleTotal(name) totalled[name] = true end
 function _G.PawnClearCache() end
 function _G.PawnResetTooltips() resets = resets + 1 end
 
@@ -72,6 +79,7 @@ local function Session(who, db)
 	_G.PawnPlayerFullName = who
 	_G.AuctionArmory_PawnDB = db
 	providers, resets, pawnUp = {}, 0, false
+	checked, totalled, shownUnsettled = {}, {}, 0
 	for _, scale in pairs(PawnCommon.Scales) do
 		if scale.Provider then scale.ProviderActive, scale.Values = nil, nil end
 	end
@@ -82,6 +90,8 @@ local function Session(who, db)
 	OnEvent(nil, "ADDON_LOADED", "AuctionArmory_Pawn")
 	pawnUp = true
 	for _, fn in pairs(providers) do fn() end
+	-- Pawn's start-up then checks and totals every scale.
+	for name in pairs(PawnCommon.Scales) do checked[name], totalled[name] = true, true end
 	ns.Scales.Sync() -- as the scorer does once Pawn is ready
 	return ns.Scales, ns.ScaleData
 end
@@ -168,6 +178,13 @@ Check(Shown(RET, BB), "on: Retribution shown for the Retribution tree")
 Check(not Shown('"PawnForever":PALADIN2', BB) and not Shown('"Classic":PALADIN3', BB), "on: the class's other shown scales hidden")
 Check(Shown('"PawnForever":DRUID2', BB) and Shown("My own scale", BB), "on: other classes and own scales left alone")
 Check(not Shown('"AuctionArmory":PALADIN_holy', BB), "on: only the trees that were shown")
+local settled = true
+for _, scale in ipairs(Data) do
+	local name = Sc.ScaleName(scale)
+	settled = settled and checked[name] and totalled[name] or false
+end
+Check(settled, "on mid-session: every scale checked and totalled, as Pawn's start-up does")
+Check(shownUnsettled == 0, "on mid-session: no scale shown before it is checked and totalled")
 
 -- The next login: the player's own choices stand.
 local db = AuctionArmory_PawnDB

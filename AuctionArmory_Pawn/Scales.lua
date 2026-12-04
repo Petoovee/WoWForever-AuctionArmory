@@ -93,6 +93,20 @@ end
 -- Swapping them in and out, per character
 ---------------------------------------------------------------------------------------------
 
+-- What Pawn's start-up does for every scale once its providers have added theirs: its error
+-- check, then the totals and best gems; then its item cache and tooltips start over. Pawn does
+-- none of it for a provider that registers later (the setting ticked mid-session), and a scale
+-- without it breaks Pawn's tooltips and bag icons until a reload.
+local function Settle()
+	for _, scale in ipairs(ns.ScaleData) do
+		local name = Sc.ScaleName(scale)
+		if PawnCorrectScaleErrors then PawnCorrectScaleErrors(name) end
+		PawnRecalculateScaleTotal(name)
+	end
+	if PawnClearCache then PawnClearCache() end
+	if PawnResetTooltips then PawnResetTooltips() end
+end
+
 local registered = false -- the provider is registered with Pawn this session
 local added = false      -- and Pawn has asked it for its scales
 
@@ -161,6 +175,7 @@ local function Register()
 	registered = true
 	PawnAddPluginScaleProvider(PROVIDER, "AuctionArmory leveling scales", function()
 		AddScales(UnitLevel("player"))
+		Settle()
 		added = true
 		Sc.Sync()
 	end)
@@ -181,9 +196,7 @@ end
 
 local function Refresh(level)
 	AddScales(level)
-	for _, scale in ipairs(ns.ScaleData) do PawnRecalculateScaleTotal(Sc.ScaleName(scale)) end
-	if PawnClearCache then PawnClearCache() end
-	if PawnResetTooltips then PawnResetTooltips() end
+	Settle()
 end
 
 local frame = CreateFrame("Frame")

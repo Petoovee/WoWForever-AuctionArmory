@@ -159,6 +159,10 @@ any scale.
   hidden, and the AA scale for each tree they covered is shown. Other classes' scales and the
   player's own are left alone; afterwards the choices are the player's. What was swapped is
   kept per character (`AuctionArmory_PawnDB`).
+- **Added mid-session:** ticking the setting registers the provider after Pawn has started, so
+  Pawn adds the scales without the error check, totals and best gems its start-up gives every
+  scale. Without those its tooltips and bag icons failed until a reload; the scales now get them
+  every time they're added, before any is shown.
 - **Off undoes it:** the swap is reversed for the played character at once and for each other
   one at its next login. Pawn can't drop a provider within a session; after a reload it leaves
   the provider's saved scales out of its lists and tooltips by itself.

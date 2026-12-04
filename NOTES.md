@@ -128,8 +128,10 @@ item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in thi
 4. The AA leveling scales (`AuctionArmory_Pawn/Scales.lua`) register with `PawnAddPluginScaleProvider`,
    `PawnAddPluginScale`, `PawnGetProviderScaleName`, `PawnFindScaleTemplate` and
    `PawnGetStatValuesForTemplate`, shows and hides them with `PawnIsScaleVisible` and
-   `PawnSetScaleVisible`, and refreshes after a level-up with `PawnRecalculateScaleTotal`,
-   `PawnClearCache` and `PawnResetTooltips`. Check those still exist too: without one of
+   `PawnSetScaleVisible`, and settles them each time they're added (the setting ticked
+   mid-session, a level-up) with `PawnCorrectScaleErrors`, `PawnRecalculateScaleTotal`,
+   `PawnClearCache` and `PawnResetTooltips`: Pawn's start-up does that for every scale, but not
+   for a provider that registers after it. Check those still exist too: without one of
    the first ten (its `NAMES` list) the setting isn't offered. Its scales' stat
    names (`CritRating` per 1%, `MeleeDps`, `FeralAp`...) are Pawn's on Forever.
 5. Run the checks above.
