@@ -64,9 +64,13 @@ local function RowTooltip(rowFrame)
 	if o.craft then ns.CraftBox.AddCost(GameTooltip, o.craft) end
 	GameTooltip:Show()
 
-	-- The worn item it replaces beside it.
+	-- The worn item it replaces beside it, unless the game is comparing already (shift held, or
+	-- its "always compare items" option): it shows every worn item of the slot itself, both
+	-- rings or both trinkets side by side, and moving ShoppingTooltip1 put it over the second.
 	local replaced = current.snap and current.snap.slots[r.slot]
-	if replaced and replaced.link and ShoppingTooltip1 then
+	local comparing = (ShoppingTooltip1 and ShoppingTooltip1:IsShown())
+		or (ShoppingTooltip2 and ShoppingTooltip2:IsShown())
+	if replaced and replaced.link and ShoppingTooltip1 and not comparing then
 		ShoppingTooltip1:SetOwner(GameTooltip, "ANCHOR_NONE")
 		ShoppingTooltip1:ClearAllPoints()
 		ShoppingTooltip1:SetPoint("TOPLEFT", GameTooltip, "TOPRIGHT", 4, 0)
@@ -78,6 +82,7 @@ end
 local function HideTooltips()
 	GameTooltip:Hide()
 	if ShoppingTooltip1 then ShoppingTooltip1:Hide() end
+	if ShoppingTooltip2 then ShoppingTooltip2:Hide() end
 end
 
 local function MakeRow(row)

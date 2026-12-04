@@ -202,6 +202,7 @@ _G.GameFontNormal = MakeObject("Font")
 _G.UIParent = CreateFrame("Frame", "UIParent")
 _G.GameTooltip = CreateFrame("GameTooltip", "GameTooltip")
 _G.ShoppingTooltip1 = CreateFrame("GameTooltip", "ShoppingTooltip1")
+_G.ShoppingTooltip2 = CreateFrame("GameTooltip", "ShoppingTooltip2")
 _G.PanelTemplates_TabResize, _G.PanelTemplates_DeselectTab, _G.PanelTemplates_SelectTab = noop, noop, noop
 _G.Settings = {
 	RegisterCanvasLayoutCategory = function() return { GetID = function() return 1 end } end,
@@ -579,6 +580,57 @@ for _, f in ipairs(frames) do
 	if rawget(f, "line") and f.line.row and f.scripts.OnEnter then f.scripts.OnEnter(f) break end
 end
 Check(PawnCommon.ShowUpgradesOnTooltips == true and PawnCommon.ShowValuesForUpgradesOnly == false, "Pawn options untouched")
+
+-- The worn item beside a row's tooltip; when the game compares already (shift, or its option to
+-- always compare), it shows every worn item of the slot (both rings) and its layout stands.
+local wornRow
+for _, f in ipairs(frames) do
+	if rawget(f, "lines") and rawget(f, "rowHeight") == 20 then
+		for _, line in ipairs(f.lines) do
+			if line.row and line.row.slot and WORN[line.row.slot] then wornRow = { line = line } break end
+		end
+	end
+	if wornRow then break end
+end
+for _, f in ipairs(frames) do
+	if wornRow and rawget(f, "cells") and f.scripts.OnEnter and f.scripts.OnLeave then
+		f.line, wornRow = wornRow.line, f
+		break
+	end
+end
+wornRow = wornRow and rawget(wornRow, "scripts") and wornRow or nil
+Check(wornRow, "a row replacing a worn item")
+if wornRow then
+	local shown1
+	ShoppingTooltip1.SetHyperlink = function(self, link) self.link = link end
+	wornRow.scripts.OnLeave(wornRow)
+	Check(not ShoppingTooltip1:IsShown() and not ShoppingTooltip2:IsShown(), "row tooltip: leaving hides both worn-item tooltips")
+	wornRow.scripts.OnEnter(wornRow)
+	shown1 = ShoppingTooltip1:IsShown() and ShoppingTooltip1.link
+	Check(shown1 == WORN[wornRow.line.row.slot], "row tooltip: the worn item it replaces beside it")
+	wornRow.scripts.OnLeave(wornRow)
+
+	-- The game's comparison of two rings: ShoppingTooltip2 beside the item, ShoppingTooltip1 beyond.
+	GameTooltip.Show = function(self)
+		Frame.Show(self)
+		ShoppingTooltip1.link = "game: ring 1"
+		ShoppingTooltip1:Show()
+		ShoppingTooltip2:Show()
+		ShoppingTooltip1:ClearAllPoints()
+		ShoppingTooltip1:SetPoint("TOPLEFT", ShoppingTooltip2, "TOPRIGHT")
+		ShoppingTooltip1.anchor = "beside ShoppingTooltip2"
+	end
+	local SetPoint = ShoppingTooltip1.SetPoint
+	ShoppingTooltip1.SetPoint = function(self, point, rel, ...)
+		if rel == GameTooltip then self.anchor = "beside GameTooltip" end
+		return SetPoint(self, point, rel, ...)
+	end
+	wornRow.scripts.OnEnter(wornRow)
+	Check(ShoppingTooltip1.link == "game: ring 1" and ShoppingTooltip1.anchor == "beside ShoppingTooltip2",
+		"row tooltip: the game's comparison of both rings left as it laid it out")
+	wornRow.scripts.OnLeave(wornRow)
+	GameTooltip.Show, ShoppingTooltip1.SetHyperlink, ShoppingTooltip1.SetPoint = nil, nil, nil
+end
 
 -- Crafts: the materials were priced after the gear browse.
 Check(AuctionArmory_ProfessionsDB.chars["Oxxy Mendhand"].ranks[197] == 100, "tailoring 100 written down")
