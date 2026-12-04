@@ -39,8 +39,8 @@ OUT = os.path.join("AuctionArmory_Pawn", "ScaleData.lua")
 
 # Swing Timer's spec -> Pawn's class file name, class ID, spec ID (Pawn Forever numbers them the same
 # way), kind of scale, the spec's name. The default build of a spec is named after the spec alone
-# ("Paladin: Retribution (AA)"); the others keep Swing Timer's build name ("Warrior: Fury
-# (two-hander) (AA)"). "(AA)" tells them from Pawn's stock scales, which have the same names.
+# ("(AA) Paladin: Retribution"); the others keep Swing Timer's build name ("(AA) Warrior: Fury
+# (two-hander)"). "(AA)" tells them from Pawn's stock scales, which have the same names.
 SPECS = {
     "warrior-arms":         ("WARRIOR", 1, 1, "melee", "Arms"),
     "warrior-fury":         ("WARRIOR", 1, 2, "melee", "Fury"),
@@ -204,7 +204,7 @@ def main():
         at60, leveling = Build(build)
         first = spec not in seen  # the first build listed for a spec is the one shown by default
         seen.add(spec)
-        lines.append('\t{ key = "%s_%s", classID = %d, specID = %d, label = "%s: %s (AA)",%s'
+        lines.append('\t{ key = "%s_%s", classID = %d, specID = %d, label = "(AA) %s: %s",%s'
                      % (cls, variant, classID, specID, CLASS_NAMES[cls], specName if first else build["build"],
                         " default = true," if first else ""))
         lines.append("\t\tat60 = %s," % Lua(at60))
