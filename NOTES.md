@@ -4,7 +4,7 @@ How to keep the addon working. What it does and why is in `DESIGN.md`.
 
 ## License
 
-AuctionArmory, AuctionArmory_Pawn and AuctionArmory_Professions are free software under the GNU Lesser General Public
+AuctionArmory, AuctionArmory_Pawn, AuctionArmory_GearJudge and AuctionArmory_Professions are free software under the GNU Lesser General Public
 License, version 3 or (at your option) any later version. The LGPL is a set of extra
 permissions on top of the GPL, so both texts ship together: `COPYING.LESSER` (the LGPL) and
 `COPYING` (the GPL), at the top of the repository and in each addon folder, so a release zip
@@ -29,18 +29,20 @@ game's AddOns folder:
 ADDONS="/games/battlenet/pfx/drive_c/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns"
 ln -s ~/src/AuctionArmory/AuctionArmory      "$ADDONS/AuctionArmory"
 ln -s ~/src/AuctionArmory/AuctionArmory_Pawn "$ADDONS/AuctionArmory_Pawn"
+ln -s ~/src/AuctionArmory/AuctionArmory_GearJudge "$ADDONS/AuctionArmory_GearJudge"
 ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Professions"
 ```
 
 - `AuctionArmory/`: the addon
 - `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below)
+- `AuctionArmory_GearJudge/`: the Sharpie's Gear Judge scorer, loaded on demand
 - `AuctionArmory_Professions/`: the crafter: bind-on-pickup gear the professions make (see
   "Crafts" below). It depends on AuctionArmory only and loads with it.
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
 
-A release is a zip of the three addon folders side by side.
-To release: bump `## Version` in all three TOC files, commit, then push a tag of that
-version. CurseForge packages the tag (`.pkgmeta` lifts the three folders to the top of the zip
+A release is a zip of the four addon folders side by side.
+To release: bump `## Version` in all four TOC files, commit, then push a tag of that
+version. CurseForge packages the tag (`.pkgmeta` lifts the four folders to the top of the zip
 and leaves the tools and notes out); "alpha" or "beta" in a tag makes that kind of file. This
 needs the repository's webhook to CurseForge (an API token from CurseForge, added as a webhook
 in the GitHub repository's settings).
@@ -54,7 +56,7 @@ The same zip by hand, from what is committed (for an upload without the webhook)
 
 ```sh
 git archive --format=zip -o "$ADDONS/AuctionArmory-$V.zip" "v$V" \
-  AuctionArmory AuctionArmory_Pawn AuctionArmory_Professions
+  AuctionArmory AuctionArmory_Pawn AuctionArmory_GearJudge AuctionArmory_Professions
 ```
 
 ## Checks to run after any change
@@ -90,8 +92,9 @@ A scorer is an addon AuctionArmory loads on demand to score with. Its TOC needs:
 When it loads it calls `AuctionArmory.RegisterScorer(scorer)`, then
 `AuctionArmory.ScorerReady()` once it can score and `AuctionArmory.ScoresChanged()` when its
 weights change. What the scorer table holds is listed at the top of `AuctionArmory/Scorer.lua`;
-`AuctionArmory_Pawn/Pawn.lua` is a complete example. The scorer to load is picked on the
-settings page (saved as `AuctionArmoryDB.scorer`); a switch takes a reload.
+`AuctionArmory_Pawn/Pawn.lua` is a complete example, `AuctionArmory_GearJudge/GearJudge.lua` a
+short one. The scorer to load is picked on the settings page (saved as `AuctionArmoryDB.scorer`);
+a switch takes a reload. With none picked, the first by name that the game can load is used.
 
 ## Crafts
 
@@ -134,6 +137,17 @@ item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in thi
    `Scale.PerCharacterOptions`, `DoNotShow1HUpgrades` and `DoNotShow2HUpgrades`.
 4. `AuctionArmory_Pawn/Undo.lua` (see below) uses `PawnSetScaleVisible` and `PawnPlayerFullName`.
 5. Run the checks above.
+
+## After a Sharpie's Gear Judge update
+
+1. Items go through Gear Judge's public API (`SharpiesGearJudgeAPI`: `IsReady`, `GetSpec`,
+   `ScoreItem`, `RegisterCallback`), which keeps its names within an API version.
+   `SharpiesGearJudgeAPI.GetVersion()` returns it (1 so far); a new one may need changes.
+2. Consumables use Gear Judge's internals: `MSC.GetCurrentWeights`, `MSC.GetItemScore`,
+   `MSC.RatingIndexMap`, `MSC:GetRatingPercent`, `MSC.IsForever` (`grep -n "function
+   MSC.GetItemScore" "$ADDONS"/SharpiesGearJudge/*.lua` and so on). If one goes, consumables
+   are listed without a score; an error from them is reported once.
+3. Run the checks above.
 
 ## The AA leveling scales, gone
 
@@ -223,6 +237,14 @@ The code checks these, and falls back where it can, but nobody has watched them 
 - Finding the scorer: `C_AddOns.GetAddOnMetadata(name, "X-AuctionArmory-Scorer")` for an
   addon that isn't loaded yet, and the game following the links into `~/src` (Wine follows
   Linux links). If either fails, the status line says no scorer is installed.
+- Picking a scorer with none chosen: the fourth value of `C_AddOns.GetAddOnInfo` being false
+  for a scorer whose dependency is missing (AuctionArmory_GearJudge without Sharpie's Gear
+  Judge). If it isn't, that scorer is picked and the status line says it couldn't be loaded;
+  ticking Pawn's on the settings page and reloading gets round it.
+- AuctionArmory_GearJudge: how long a scan takes. Each `ScoreItem` is a whole-character
+  evaluation (answers are kept per link, but every new item is one).
+- AuctionArmory_GearJudge: consumable scores against what Gear Judge says of the same stats
+  (the rating conversion for hit, crit and defense in particular).
 - `ITEM_KEY_ITEM_INFO_RECEIVED`. `C_AuctionHouse.GetItemKeySampleLink` exists but was seen
   (2026-12-03) to give nothing for variants, even with the key's info loaded: a variant's
   link is built from VariantData instead, and a row with no variant uses the plain item link
@@ -252,7 +274,8 @@ The code checks these, and falls back where it can, but nobody has watched them 
 ## Files outside the addons
 
 - `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`: offline tests
-- `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does)
+- `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does,
+  and tries AuctionArmory_GearJudge against a stand-in Sharpie's Gear Judge)
 - `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-variant-data.py`,
   `tools/make-textures.py`: generators
 - `.luarc.json`: tells the editor's Lua server this is Lua 5.1 with WoW globals

@@ -1,11 +1,12 @@
 # CurseForge packaging: a pushed tag (v1.2.3) becomes a release; "alpha" or "beta" in the tag
-# makes that kind of file. The repository holds three addon folders; they go to the top of the
+# makes that kind of file. The repository holds four addon folders; they go to the top of the
 # zip, and the tools and notes stay out.
 package-as: AuctionArmory
 
 move-folders:
   AuctionArmory/AuctionArmory: AuctionArmory
   AuctionArmory/AuctionArmory_Pawn: AuctionArmory_Pawn
+  AuctionArmory/AuctionArmory_GearJudge: AuctionArmory_GearJudge
   AuctionArmory/AuctionArmory_Professions: AuctionArmory_Professions
 
 ignore:

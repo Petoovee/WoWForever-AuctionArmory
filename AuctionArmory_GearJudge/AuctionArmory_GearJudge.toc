@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: AuctionArmory Connector: Gear Judge
+## Notes: Scores AuctionArmory's lists with Sharpie's Gear Judge. AuctionArmory loads it when it is the chosen scorer.
+## Author: petoovee
+## Version: 1.1.2
+## X-License: LGPL-3.0-or-later
+## Dependencies: AuctionArmory, SharpiesGearJudge
+## LoadOnDemand: 1
+## Group: AuctionArmory
+## X-AuctionArmory-Scorer: Gear Judge
+## IconTexture: Interface\AddOns\AuctionArmory\Textures\Icon
+## Category: Auctions
+
+GearJudge.lua

@@ -72,14 +72,15 @@ function API.ItemLoaded(link) return ns.ItemLoaded(link) end
 -- Finding and loading the scorer
 ---------------------------------------------------------------------------------------------
 
--- The scorers installed: { { addon, label }, ... } by label.
+-- The scorers installed: { { addon, label, loadable }, ... } by label.
 function S.Installed()
 	local out = {}
 	if not (NumAddOns and AddOnInfo and Metadata) then return out end
 	for i = 1, NumAddOns() or 0 do
-		local name = AddOnInfo(i)
+		local name, _, _, loadable = AddOnInfo(i)
 		local label = name and Metadata(name, FIELD)
-		if label and label ~= "" then out[#out + 1] = { addon = name, label = label } end
+		-- loadable is false when the game can't load it (what it scores with is missing or off)
+		if label and label ~= "" then out[#out + 1] = { addon = name, label = label, loadable = loadable ~= false } end
 	end
 	table.sort(out, function(a, b) return a.label < b.label end)
 	return out
@@ -89,7 +90,12 @@ function S.Chosen() return chosen end
 
 ns.Listen("LOGIN", function()
 	local list = S.Installed()
+	-- With none chosen: the first that can load (AuctionArmory_GearJudge is installed with the
+	-- rest, but without Sharpie's Gear Judge it can't), else the first, to say why it can't.
 	chosen = list[1]
+	for i = #list, 1, -1 do
+		if list[i].loadable then chosen = list[i] end
+	end
 	for _, s in ipairs(list) do
 		if s.addon == ns.db.scorer then chosen = s end
 	end

@@ -1,7 +1,8 @@
 # AuctionArmory: design
 
 AuctionArmory is a WoW Forever addon that finds upgrades on the auction house. It scores gear
-through a scorer addon (AuctionArmory_Pawn, which uses the player's Pawn scales) and shows the
+through a scorer addon (AuctionArmory_Pawn, which uses the player's Pawn scales, or
+AuctionArmory_GearJudge, which asks Sharpie's Gear Judge) and shows the
 best buys slot by slot. With AuctionArmory_Professions it also lists the bind-on-pickup gear
 the character's professions can make, priced by its materials. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
@@ -9,7 +10,8 @@ best set of upgrades for a budget, and lists the consumables worth buying.
 **Status:** built (version 1.1.2). The offline tests and the smoke test pass; it has not been
 tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
-Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn).
+Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn),
+and Sharpie's Gear Judge 3.10.0 (for AuctionArmory_GearJudge).
 
 Sections 1–12 (and 9a, crafted gear) say what the addon does. Sections 13–15 map it onto files and say which
 pieces are shared and which stay inside one file. Section 16 is what is still open.
@@ -22,7 +24,8 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 - an **Upgrades** tab at the auction house: a scan, a list per slot, filters, buying
 - the best set for a budget, with a net-cost limit
 - a **Consumables** tab at the auction house
-- scoring through one scorer addon at a time; AuctionArmory_Pawn (Pawn) is the one there is
+- scoring through one scorer addon at a time: AuctionArmory_Pawn (Pawn) or
+  AuctionArmory_GearJudge (Sharpie's Gear Judge)
 - bind-on-pickup gear the character's professions make, through AuctionArmory_Professions
 - a settings page
 
@@ -52,8 +55,8 @@ pieces are shared and which stay inside one file. Section 16 is what is still op
 ## 2. Scoring: a scorer addon
 
 AuctionArmory never holds weights of its own. Every score comes from a **scorer**: a separate
-addon in its own folder, loaded on demand. AuctionArmory_Pawn is the one there is; another
-can replace it without both being loaded at once.
+addon in its own folder, loaded on demand: AuctionArmory_Pawn or AuctionArmory_GearJudge, never
+both at once.
 
 **Layout,** as EllesmereUI ships its modules: one repository with a folder per addon at its
 top (`AuctionArmory/`, `AuctionArmory_Pawn/`), each linked into `Interface/AddOns`. A
@@ -63,7 +66,8 @@ AddOns list), and `## X-AuctionArmory-Scorer: <name>`, which is how AuctionArmor
 
 **Choosing and loading** (`Scorer.lua`):
 - At login AuctionArmory lists the installed scorers by that TOC field and loads the one
-  chosen on the settings page, or the only one there is. The scorer hands itself over with
+  chosen on the settings page. With none chosen it loads the first, by name, that the game
+  can load (one whose dependency is missing is passed over), else the first. The scorer hands itself over with
   `AuctionArmory.RegisterScorer`, from the one public table AuctionArmory sets up for scorers.
 - Switching scorer takes a reload: a loaded addon can't be unloaded.
 - With none installed, or when it can't load (Pawn missing or switched off, say), nothing is
@@ -124,6 +128,40 @@ time, so the numbers always match what Pawn shows in its own tooltips.
   consumable's score is in the same points as gear. A chance that only works with weapons or
   only with spells counts on a scale of that kind: a caster's scale weighs Intellect, Spirit,
   spell damage and healing above Strength, Agility and attack power.
+
+### AuctionArmory_GearJudge
+
+Sharpie's Gear Judge is this scorer's dependency (`## Dependencies: AuctionArmory,
+SharpiesGearJudge`). Gear Judge has a small public API (`SharpiesGearJudgeAPI`, documented in
+its `SGJ_API_Info.md`); items go through it only.
+
+| Need | Gear Judge's | Asked by |
+|---|---|---|
+| Is Gear Judge ready? | `SharpiesGearJudgeAPI.IsReady` | everything below |
+| The profile it judges by (spec key, name) | `SharpiesGearJudgeAPI.GetSpec` | the scale |
+| An item's score | `SharpiesGearJudgeAPI.ScoreItem(link).itemScore` | gear scoring |
+| Notice when scores change | `SharpiesGearJudgeAPI.RegisterCallback("SCORES_CHANGED")` | the change watcher |
+| A set of stats that is not an item (an elixir) | internals: `MSC.GetCurrentWeights`, `MSC.GetItemScore`, `MSC.RatingIndexMap`, `MSC:GetRatingPercent` | consumables |
+
+- **One scale:** Gear Judge judges the played character by one profile at a time, chosen by
+  Gear Judge from the talents (or by hand in its settings). That profile is the one scale; when
+  Gear Judge switches profile, the old scale is gone and the new one is the default.
+- **An item's points** are Gear Judge's own score for it in the slot it would go to (what its
+  tooltip shows), not its whole-character upgrade: AuctionArmory compares and adds item scores
+  itself (section 3, section 8). Gear Judge's score includes the enchant and gems it projects.
+- **Gear Judge's answer stands:** what it won't score (not gear, an armor type or weapon class
+  the class can't use) scores 0; "not cached" and "not ready" are nil (still loading).
+- **Answers are kept** per link until Gear Judge says its scores changed. Gear Judge says so
+  on gear, talent, level, profile and settings changes (its weights follow the gear: caps), and
+  AuctionArmory hears of it once per burst, half a second after the last.
+- **Consumables** have no public call, so that part uses Gear Judge's internals, guarded: if
+  they change, consumables are listed without a score. Gear Judge uses the game's stat names, as
+  the consumable data does; a few are renamed. On Forever Gear Judge reads hit, crit and
+  defense as ratings and converts them itself, so the data's percent (and defense points) go in
+  as the rating that gives that much. Health and mana count as Stamina and Intellect where the
+  profile weighs neither.
+- **No weapon options:** Gear Judge doesn't say which hands a profile allows (it keeps shield
+  tanks off two-handers in its own scores), so both hands are allowed.
 
 ---
 

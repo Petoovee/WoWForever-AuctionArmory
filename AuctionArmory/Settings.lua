@@ -31,7 +31,7 @@ local function Refresh()
 			scorerTicks[i] = t
 		end
 		t.addon = s.addon
-		t:SetLabel(s.label .. "  |cff8c8780" .. s.addon .. "|r")
+		t:SetLabel(s.label .. "  |cff8c8780" .. s.addon .. (s.loadable and "" or ", can't load") .. "|r")
 		t:ClearAllPoints()
 		t:SetPoint("TOPLEFT", 18, y)
 		t:SetChecked(s.addon == want)
@@ -40,7 +40,7 @@ local function Refresh()
 	end
 	local switching = loaded and want ~= loaded.addon
 	if #installed == 0 then
-		scorerNote:SetText("None installed. Without one nothing is scored; AuctionArmory_Pawn scores with Pawn.")
+		scorerNote:SetText("None installed. Without one nothing is scored; AuctionArmory_Pawn scores with Pawn, AuctionArmory_GearJudge with Sharpie's Gear Judge.")
 	elseif switching then
 		scorerNote:SetText("Reload to switch. Until then " .. loaded.label .. " keeps scoring.")
 	else

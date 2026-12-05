@@ -496,13 +496,17 @@ local CRAFT_DATA = {
 	V = { [2321] = 100 },
 }
 
--- The scorer addon is installed but loads only on demand, when AuctionArmory asks.
-local ADDONS = { "AuctionArmory", "AuctionArmory_Pawn", "AuctionArmory_Professions" }
-local META = { AuctionArmory_Pawn = { ["X-AuctionArmory-Scorer"] = "Pawn" } }
+-- The scorer addons are installed but load only on demand, when AuctionArmory asks.
+-- AuctionArmory_GearJudge can't load: Sharpie's Gear Judge isn't installed. With no scorer
+-- chosen, Pawn's is picked although "Gear Judge" comes first by name.
+local ADDONS = { "AuctionArmory", "AuctionArmory_GearJudge", "AuctionArmory_Pawn", "AuctionArmory_Professions" }
+local META = { AuctionArmory_Pawn = { ["X-AuctionArmory-Scorer"] = "Pawn" },
+	AuctionArmory_GearJudge = { ["X-AuctionArmory-Scorer"] = "Gear Judge" } }
+local LOADABLE = { AuctionArmory_GearJudge = false }
 local demanded = {}
 _G.C_AddOns = {
 	GetNumAddOns = function() return #ADDONS end,
-	GetAddOnInfo = function(i) return ADDONS[i] end,
+	GetAddOnInfo = function(i) return ADDONS[i], ADDONS[i], "", LOADABLE[ADDONS[i]] ~= false end,
 	GetAddOnMetadata = function(name, field) return META[name] and META[name][field] end,
 	LoadAddOn = function(name)
 		demanded[#demanded + 1] = name
@@ -542,7 +546,7 @@ table.remove(ns.db.bought, 1)
 Fire("ADDON_LOADED", "AuctionArmory_Professions")
 Fire("PLAYER_LOGIN")
 Run(2)
-Check(#demanded == 1 and demanded[1] == "AuctionArmory_Pawn", "scorer loaded on demand at login")
+Check(#demanded == 1 and demanded[1] == "AuctionArmory_Pawn", "scorer loaded on demand at login (the one that can load)")
 Check(ns.Scorer.Ready(), "scorer ready")
 Check(ns.Scorer.Label() == "Pawn", "scorer is Pawn")
 Check(PawnCommon.Scales["\"Classic\":SHAMAN1"].PerCharacterOptions["Oxxy Mendhand"].Visible == true,
@@ -879,6 +883,77 @@ end
 if companion and companion.Check then
 	print("-- " .. os.getenv("AUCTIONARMORY_SMOKE"))
 	companion.Check(env)
+end
+
+-- AuctionArmory_GearJudge, against a stand-in Sharpie's Gear Judge. The real AuctionArmory has
+-- Pawn's scorer already, so it registers with a stand-in AuctionArmory.
+do
+	local realAA = _G.AuctionArmory
+	local got = { ready = 0, changed = 0 }
+	_G.AuctionArmory = {
+		RegisterScorer = function(s) got.scorer = s return true end,
+		ScorerReady = function() got.ready = got.ready + 1 end,
+		ScoresChanged = function() got.changed = got.changed + 1 end,
+		ItemLoaded = function(link) return link ~= "item:loading" end,
+	}
+	local spec, changedFn, asked = "ENH_LEVELING", nil, 0
+	local sgjReady = false
+	_G.SharpiesGearJudgeAPI = {
+		IsReady = function() return sgjReady end,
+		GetSpec = function() return spec, "Enhancement: Leveling" end,
+		ScoreItem = function(link)
+			asked = asked + 1
+			if link == "item:notcached" then return nil, "NOT_CACHED" end
+			if link == "item:plate" then return nil, "NOT_USABLE" end
+			return { itemScore = 42, upgradePct = 1.5 }
+		end,
+		RegisterCallback = function(event, fn) if event == "SCORES_CHANGED" then changedFn = fn end return true end,
+	}
+	-- Gear Judge's internals as StatsValue uses them: 14 crit rating is 1% crit.
+	_G.MSC = {
+		IsForever = true,
+		RatingIndexMap = { ITEM_MOD_CRIT_RATING_SHORT = 7 },
+		GetRatingPercent = function(_, stat, v) return v / 14 end,
+		GetCurrentWeights = function() return { ITEM_MOD_STRENGTH_SHORT = 2, ITEM_MOD_CRIT_RATING_SHORT = 10, ITEM_MOD_STAMINA_SHORT = 1 }, spec end,
+		GetItemScore = function(stats, w)
+			local total = 0
+			for k, v in pairs(stats) do
+				if k == "ITEM_MOD_CRIT_RATING_SHORT" then v = v / 14 end
+				total = total + v * (w[k] or 0)
+			end
+			return total
+		end,
+	}
+	LoadTOC("AuctionArmory_GearJudge")
+	local G = got.scorer
+	Check(G and G.label == "Gear Judge", "Gear Judge: scorer registered")
+	Run(1)
+	Check(got.ready == 0 and not G.Ready() and #G.ScalesFor({}) == 0, "Gear Judge: not ready while Gear Judge loads")
+	sgjReady = true
+	Run(1)
+	Check(got.ready == 1 and G.Ready(), "Gear Judge: ready once Gear Judge is")
+	local scales = G.ScalesFor({})
+	Check(#scales == 1 and scales[1] == spec and G.DefaultScale({}) == spec, "Gear Judge: its profile is the one scale")
+	Check(G.ScaleLabel(spec) == "Enhancement: Leveling", "Gear Judge: the scale is labelled with the profile's name")
+	Check(G.ItemValue("item:1", spec) == 42, "Gear Judge: an item's points are Gear Judge's score")
+	G.ItemValue("item:1", spec)
+	Check(asked == 1, "Gear Judge: an answer is kept")
+	Check(G.ItemValue("item:loading", spec) == nil and G.ItemValue("item:notcached", spec) == nil, "Gear Judge: nil while loading")
+	Check(G.ItemValue("item:plate", spec) == 0, "Gear Judge: 0 for what the class can't use")
+	Check(G.ItemValue("item:1", "PAWN_SCALE") == nil, "Gear Judge: nothing for another scale")
+	-- 10 Strength (20) and 1% crit (10); 50 health is 5 Stamina (5); mana without a mana bar: nothing
+	local v = G.StatsValue({ ITEM_MOD_STRENGTH_SHORT = 10, CRIT_ANY = 1, ITEM_MOD_HEALTH_SHORT = 50, ITEM_MOD_MANA_SHORT = 150 }, spec, false)
+	Check(v and math.abs(v - 35) < 1e-9, "Gear Judge: a set of stats valued: " .. tostring(v))
+	local before = asked
+	changedFn()
+	Check(got.changed == 0, "Gear Judge: a change waits a moment")
+	Run(1)
+	Check(got.changed == 1, "Gear Judge: AuctionArmory told of the change")
+	G.ItemValue("item:1", spec)
+	Check(asked == before + 1, "Gear Judge: kept answers forgotten on a change")
+	spec = "ENH_RAID"
+	Check(not G.ScaleExists("ENH_LEVELING") and G.ScaleExists("ENH_RAID"), "Gear Judge: a new profile is the new scale")
+	_G.AuctionArmory, _G.SharpiesGearJudgeAPI, _G.MSC = realAA, nil, nil
 end
 
 -- Settings.
