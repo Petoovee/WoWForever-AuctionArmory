@@ -33,8 +33,7 @@ ln -s ~/src/AuctionArmory/AuctionArmory_Professions "$ADDONS/AuctionArmory_Profe
 ```
 
 - `AuctionArmory/`: the addon
-- `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below), with the
-  AA leveling scales it can add to Pawn (see "Regenerating the scales" below)
+- `AuctionArmory_Pawn/`: the Pawn scorer, loaded on demand (see "Scorers" below)
 - `AuctionArmory_Professions/`: the crafter: bind-on-pickup gear the professions make (see
   "Crafts" below). It depends on AuctionArmory only and loads with it.
 - `tools/`, `DESIGN.md`, `NOTES.md`, `.luarc.json`: not part of either addon
@@ -65,7 +64,6 @@ From the repository's top folder:
 ```sh
 lua5.1 tools/test.lua         # offline tests: Compare, Results, Plan (against brute force), Consumables
 lua5.1 tools/test-crafts.lua  # offline tests: crafting costs, and the generated craft data
-lua5.1 tools/test-scales.lua  # offline tests: the generated scales, the fade with level, the swap in a stand-in Pawn
 lua5.1 tools/smoke.lua        # loads every TOC file against a stand-in game and drives the main flows
 ```
 
@@ -134,49 +132,18 @@ item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in thi
    those go, the field lists nothing, or the default falls back to the first scale.
 3. The change watcher (`Snapshot` in `AuctionArmory_Pawn/Pawn.lua`) reads `Scale.Values`,
    `Scale.PerCharacterOptions`, `DoNotShow1HUpgrades` and `DoNotShow2HUpgrades`.
-4. The AA leveling scales (`AuctionArmory_Pawn/Scales.lua`) register with `PawnAddPluginScaleProvider`,
-   `PawnAddPluginScale`, `PawnGetProviderScaleName`, `PawnFindScaleTemplate` and
-   `PawnGetStatValuesForTemplate`, shows and hides them with `PawnIsScaleVisible` and
-   `PawnSetScaleVisible`, and settles them each time they're added (the setting ticked
-   mid-session, a level-up) with `PawnCorrectScaleErrors`, `PawnRecalculateScaleTotal`,
-   `PawnClearCache` and `PawnResetTooltips`: Pawn's start-up does that for every scale, but not
-   for a provider that registers after it. Check those still exist too: without one of
-   the first ten (its `NAMES` list) the setting isn't offered. Its scales' stat
-   names (`CritRating` per 1%, `MeleeDps`, `FeralAp`...) are Pawn's on Forever.
+4. `AuctionArmory_Pawn/Undo.lua` (see below) uses `PawnSetScaleVisible` and `PawnPlayerFullName`.
 5. Run the checks above.
 
-## Regenerating the scales
+## The AA leveling scales, gone
 
-When Swing Timer publishes new sims (https://swingtimer.com/wow-forever/stat-weights/):
-
-```sh
-python3 tools/make-scale-data.py                      # downloads the latest stat-weights.json
-python3 tools/make-scale-data.py --json saved-copy.json
-```
-
-It rewrites `AuctionArmory_Pawn/ScaleData.lua` and lists the builds it left out (tanks, whose
-sims measure threat only, and Shockadin, whose spell damage isn't measured). The rules that fill
-what the sims don't measure (hit at the cap, expertise, weapon DPS, school damage, stamina while
-leveling...) are at the top of the script, with where each comes from; change them there. The
-3 December 2026 sims give 36 scales. If Swing Timer renames a spec, the script stops and names
-the one it can't find.
-
-In the game they are the setting "Add AA Leveling Scales", under Pawn in AuctionArmory's settings
-(off by default; saved in `AuctionArmory_PawnDB`). The weights follow the character's level:
-`leveling` counts in full at level 10 and fades to nothing by 60. On, each character gets them
-once, at its first login with the setting on, in place of the ones it showed for its class
-(Pawn's stock scales, Pawn Forever's); what was swapped is kept per character, and Pawn's Scale
-tab is the player's afterwards. Off undoes the swap: the played character at once, the others at
-their next login. Pawn can't drop a provider within a session, so the scales stay listed in Pawn
-(switched off) until a reload. The swap assumes Pawn's automatic scale choice is off, as it is on
-every character here: with it on, Pawn shows every provider's scale for the tree.
-
-They don't need Pawn Forever: without it, Pawn scores items on them all the same, it just reads
-the Forever tooltip lines Pawn Forever teaches it as 0.
-
-With Pawn Forever installed it still has a job without its scales: its `Parsing.lua` teaches Pawn
-those Forever lines (mana per 5 in Forever's wording, block value, ranged attack power, split
-crit, zone bonuses...). Its patterns stay in Pawn Forever.
+Versions 1.1.0 to 1.1.2 had a setting, "Add AA Leveling Scales", that added Pawn scales of their
+own and hid each character's class scales in their place, keeping what it hid in
+`AuctionArmory_PawnDB.swapped`. The scales were taken out; the connector only scores again.
+`Undo.lua` shows each such character's hidden scales again at its next login and forgets its
+record; `AuctionArmory_PawnDB` goes once no character has one. Pawn leaves the old scales' saved
+copies out of its lists by itself (their provider no longer registers). Once nobody can still be
+on 1.1.x, `Undo.lua` and the SavedVariables line can go.
 
 ## Regenerating the consumable data
 
@@ -284,9 +251,8 @@ The code checks these, and falls back where it can, but nobody has watched them 
 
 ## Files outside the addons
 
-- `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`, `tools/test-scales.lua`:
-  offline tests
+- `tools/test.lua`, `tools/test-consumables.lua`, `tools/test-crafts.lua`: offline tests
 - `tools/smoke.lua`: the stand-in game (it loads AuctionArmory_Pawn on demand, as the game does)
 - `tools/make-consumable-data.py`, `tools/make-craft-data.py`, `tools/make-variant-data.py`,
-  `tools/make-scale-data.py`, `tools/make-textures.py`: generators
+  `tools/make-textures.py`: generators
 - `.luarc.json`: tells the editor's Lua server this is Lua 5.1 with WoW globals

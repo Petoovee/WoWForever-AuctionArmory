@@ -319,6 +319,13 @@ _G.PawnCommon = { Scales = {
 	["\"Classic\":SHAMAN2"] = { LocalizedName = "Shaman: Enhancement", ClassID = 7, SpecID = 2, Provider = "Classic", ProviderActive = true,
 		Values = { Agility = 1, Strength = 1, Intellect = 0.2, Stamina = 0.5 }, PerCharacterOptions = { ["Oxxy Mendhand"] = { Visible = true } } },
 }, ShowUpgradesOnTooltips = true, ShowValuesForUpgradesOnly = false }
+-- A character 1.1.x swapped for AA leveling scales: its Elemental scale is still hidden.
+_G.PawnCommon.Scales["\"Classic\":SHAMAN1"] = { LocalizedName = "Shaman: Elemental", ClassID = 7, SpecID = 1, Provider = "Classic",
+	ProviderActive = true, Values = { Intellect = 1 }, PerCharacterOptions = { ["Oxxy Mendhand"] = { Visible = false } } }
+_G.AuctionArmory_PawnDB = { levelingScales = true, swapped = {
+	["Oxxy Mendhand"] = { hid = { "\"Classic\":SHAMAN1" }, showed = { "\"AuctionArmory\":SHAMAN_enh" } } } }
+_G.PawnPlayerFullName = "Oxxy Mendhand"
+function _G.PawnSetScaleVisible(name, on) PawnCommon.Scales[name].PerCharacterOptions[PawnPlayerFullName].Visible = on end
 function _G.PawnIsReady() return true end
 function _G.PawnGetAllScalesEx() return { { Name = "\"Classic\":SHAMAN2", IsVisible = true } } end
 function _G.PawnGetItemData(link) return { link = link, id = IDOf(link) } end
@@ -538,6 +545,9 @@ Run(2)
 Check(#demanded == 1 and demanded[1] == "AuctionArmory_Pawn", "scorer loaded on demand at login")
 Check(ns.Scorer.Ready(), "scorer ready")
 Check(ns.Scorer.Label() == "Pawn", "scorer is Pawn")
+Check(PawnCommon.Scales["\"Classic\":SHAMAN1"].PerCharacterOptions["Oxxy Mendhand"].Visible == true,
+	"1.1.x's AA leveling scales undone: the hidden scale shown again")
+Check(AuctionArmory_PawnDB == nil, "1.1.x's AA leveling scales undone: the record forgotten")
 Check(ns.Roster.Me() and ns.Roster.Me().level == 30, "card written")
 
 -- The auction house opens and the Upgrades tab is shown: it scans.
@@ -871,46 +881,8 @@ if companion and companion.Check then
 	companion.Check(env)
 end
 
--- Settings. With a Pawn that takes scales from providers, the Pawn scorer offers "Add AA
--- Leveling Scales" under its tick; ticking it adds the scales and swaps the shaman's in.
-function _G.PawnGetProviderScaleName(p, s) return '"' .. p .. '":' .. s end
-function _G.PawnAddPluginScaleProvider(_, _, fn) fn() end
-function _G.PawnAddPluginScale(p, key, label, _, values)
-	PawnCommon.Scales[PawnGetProviderScaleName(p, key)] = { Provider = p, ProviderActive = true,
-		LocalizedName = label, Values = values, PerCharacterOptions = {} }
-end
-function _G.PawnFindScaleTemplate() return nil end
-function _G.PawnGetStatValuesForTemplate() return {} end
-function _G.PawnGetClassInfo() return "Shaman", "SHAMAN" end
-function _G.PawnGetSpecializationInfoForClassID() return nil, "x", nil, nil, "DAMAGER" end
-function _G.PawnIsScaleVisible(name)
-	local o = PawnCommon.Scales[name].PerCharacterOptions[PawnPlayerFullName]
-	return o and o.Visible == true or false
-end
-function _G.PawnSetScaleVisible(name, on)
-	local s = PawnCommon.Scales[name]
-	s.PerCharacterOptions[PawnPlayerFullName] = s.PerCharacterOptions[PawnPlayerFullName] or {}
-	s.PerCharacterOptions[PawnPlayerFullName].Visible = on
-end
-_G.PawnRecalculateScaleTotal = noop
-_G.PawnPlayerFullName = "Oxxy Mendhand"
+-- Settings.
 ns.Settings.Open()
-ns.Send("SCORER_CHANGED")
-local optionTick
-for _, f in ipairs(frames) do
-	if f.label and f.label.text == "Add AA Leveling Scales" and f.shown then optionTick = f end
-end
-Check(optionTick ~= nil, "settings: the Pawn scorer's option under it")
-if optionTick then
-	optionTick:Click()
-	Check(AuctionArmory_PawnDB and AuctionArmory_PawnDB.levelingScales == true, "settings: the option saved")
-	Check(PawnCommon.Scales['"AuctionArmory":SHAMAN_enh'] ~= nil, "settings: the AA scales added to Pawn")
-	Check(PawnIsScaleVisible('"AuctionArmory":SHAMAN_enh') and not PawnIsScaleVisible('"Classic":SHAMAN2'),
-		"settings: the shaman's scale swapped for the AA one")
-	optionTick:Click()
-	Check(PawnIsScaleVisible('"Classic":SHAMAN2') and not PawnIsScaleVisible('"AuctionArmory":SHAMAN_enh'),
-		"settings: off gives the shaman's scale back")
-end
 Fire("AUCTION_HOUSE_CLOSED")
 Run(1)
 

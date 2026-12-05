@@ -2,9 +2,8 @@
 -- AuctionArmory's scorer for Pawn: loaded on demand by AuctionArmory when it is the chosen
 -- scorer, and handed over with AuctionArmory.RegisterScorer. Everything that touches Pawn
 -- lives here: the guarded wrapper, the character's scales and the default one, item value,
--- stat-set value and its name table, weapon options, the bag-arrow rule, the change watcher,
--- and its one setting (the AA leveling scales, in Scales.lua). What a scorer gives is listed
--- at the top of AuctionArmory's Scorer.lua.
+-- stat-set value and its name table, weapon options, the bag-arrow rule, the change watcher.
+-- What a scorer gives is listed at the top of AuctionArmory's Scorer.lua.
 
 local _, ns = ...
 local API = AuctionArmory
@@ -235,23 +234,6 @@ function P.StatsValue(stats, scaleName, hasMana)
 end
 
 ---------------------------------------------------------------------------------------------
--- The setting
----------------------------------------------------------------------------------------------
-
--- Shown under Pawn in AuctionArmory's settings. Not offered when this Pawn can't take scales
--- from a provider.
-function P.Options()
-	if not ns.Scales.Available() then return {} end
-	return { {
-		label = "Add AA Leveling Scales",
-		note = "Pawn scales from simulated Forever weights, following your level while you level. Each character "
-			.. "shows them in place of its class's other scales; off gives those back.",
-		Get = ns.Scales.On,
-		Set = ns.Scales.Set,
-	} }
-end
-
----------------------------------------------------------------------------------------------
 -- The change watcher
 ---------------------------------------------------------------------------------------------
 
@@ -293,15 +275,16 @@ local pending
 local function Check()
 	pending = nil
 	if not P.Ready() then return end
-	local now = Snapshot()
 	if not readySent then
+		-- Before AuctionArmory reads the character's scales: 1.1.x's leveling scales may have
+		-- hidden some (Undo.lua).
+		ns.UndoLevelingScales()
 		readySent = true
-		lastSnapshot = now
+		lastSnapshot = Snapshot()
 		API.ScorerReady()
-		-- The setting may be off with a character still swapped (turned off on another one).
-		ns.Scales.Sync()
 		return
 	end
+	local now = Snapshot()
 	if now ~= lastSnapshot then
 		lastSnapshot = now
 		API.ScoresChanged()
