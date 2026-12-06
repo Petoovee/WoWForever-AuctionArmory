@@ -48,7 +48,7 @@ needs the repository's webhook to CurseForge (an API token from CurseForge, adde
 in the GitHub repository's settings).
 
 ```sh
-V=1.1.2
+V=1.2.0
 git tag -a "v$V" -m "AuctionArmory $V" && git push origin "v$V"
 ```
 

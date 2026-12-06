@@ -2,7 +2,7 @@
 ## Title: AuctionArmory Connector: Gear Judge
 ## Notes: Scores AuctionArmory's lists with Sharpie's Gear Judge. AuctionArmory loads it when it is the chosen scorer.
 ## Author: petoovee
-## Version: 1.1.2
+## Version: 1.2.0
 ## X-License: LGPL-3.0-or-later
 ## Dependencies: AuctionArmory, SharpiesGearJudge
 ## LoadOnDemand: 1

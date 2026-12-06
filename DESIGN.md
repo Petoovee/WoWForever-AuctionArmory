@@ -7,7 +7,7 @@ best buys slot by slot. With AuctionArmory_Professions it also lists the bind-on
 the character's professions can make, priced by its materials. It can put together the
 best set of upgrades for a budget, and lists the consumables worth buying.
 
-**Status:** built (version 1.1.2). The offline tests and the smoke test pass; it has not been
+**Status:** built (version 1.2.0). The offline tests and the smoke test pass; it has not been
 tried in the game yet. `NOTES.md` lists what still needs confirming there.
 
 Target: WoW Forever client, TOC interface 16001, Lua 5.1. Pawn 2.14.8 is installed (for AuctionArmory_Pawn),

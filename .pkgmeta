@@ -3,6 +3,8 @@
 # zip, and the tools and notes stay out.
 package-as: AuctionArmory
 
+manual-changelog: CHANGELOG.md
+
 move-folders:
   AuctionArmory/AuctionArmory: AuctionArmory
   AuctionArmory/AuctionArmory_Pawn: AuctionArmory_Pawn
