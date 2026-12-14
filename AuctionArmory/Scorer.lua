@@ -13,6 +13,10 @@
 --   DefaultScale(card)             optional: the scale to use when none was chosen
 --   ItemValue(link, scale)         the item's points; nil while it loads; 0 for no record
 --   StatsValue(stats, scale, hasMana)  optional: points for a set of stats (consumables)
+--   GearValue(links, scale)        optional: what a whole outfit ({ [slotID] = link }) is worth,
+--                                  for a scorer whose points don't simply add up (caps, set
+--                                  bonuses); only the difference between two outfits counts.
+--                                  The best set simulates with it when the setting is on.
 --   WeaponOptions(scale)           optional: { oneHand = bool, twoHand = bool }
 -- and tells AuctionArmory when it is ready (ScorerReady) and when its scales changed
 -- (ScoresChanged). A card is plain data: key, class, classID, level, tree, and so on.
@@ -185,6 +189,13 @@ end
 -- nil when the scorer can't value a set of stats: consumables are then listed without a score.
 function S.StatsValue(stats, scale, hasMana)
 	local v = Call("StatsValue", stats, scale, hasMana)
+	return type(v) == "number" and v or nil
+end
+
+-- nil when the scorer can't value a whole outfit.
+function S.GearValue(links, scale)
+	if type(links) ~= "table" or not S.ScaleExists(scale) then return nil end
+	local v = Call("GearValue", links, scale)
 	return type(v) == "number" and v or nil
 end
 

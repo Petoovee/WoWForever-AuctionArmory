@@ -304,7 +304,7 @@ local function Rebuild()
 	end
 	local opts = ns.Filters.UpgradesOptions(card, scale, setShown)
 	if setShown then
-		opts.set = ns.BudgetStrip.Set(ns.Results.Eligible(offers, opts), snap)
+		opts.set = ns.BudgetStrip.Set(ns.Results.Eligible(offers, opts), snap, scale)
 	end
 	view = ns.Results.Build(offers, snap, opts)
 	ns.Prices.Want(view.visible, #offers - #view.visible)

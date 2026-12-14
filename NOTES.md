@@ -147,6 +147,9 @@ item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in thi
    `MSC.RatingIndexMap`, `MSC:GetRatingPercent`, `MSC.IsForever` (`grep -n "function
    MSC.GetItemScore" "$ADDONS"/SharpiesGearJudge/*.lua` and so on). If one goes, consumables
    are listed without a score; an error from them is reported once.
+   The simulated best set uses `MSC:GetTotalCharacterScore`, `MSC.ForeverHitCapCorrection`,
+   `MSC.ForeverExpertiseCorrection`, `MSC.HitRatingOf` and `MSC.ExpertiseRatingOf`. If one
+   goes, the best set adds items' points up instead.
 3. Run the checks above.
 
 ## The AA leveling scales, gone
@@ -245,6 +248,10 @@ The code checks these, and falls back where it can, but nobody has watched them 
   evaluation (answers are kept per link, but every new item is one).
 - AuctionArmory_GearJudge: consumable scores against what Gear Judge says of the same stats
   (the rating conversion for hit, crit and defense in particular).
+- The simulated best set (setting "Simulate the best set", off by default): how long it takes
+  on a big auction house (every outfit tried is one `MSC:GetTotalCharacterScore`; outfits are
+  remembered within one search, and it runs again when the budget or the offers change), and
+  whether its sets beat the added-up ones by what Gear Judge's tooltip says once worn.
 - `ITEM_KEY_ITEM_INFO_RECEIVED`. `C_AuctionHouse.GetItemKeySampleLink` exists but was seen
   (2026-12-03) to give nothing for variants, even with the key's info loaded: a variant's
   link is built from VariantData instead, and a row with no variant uses the plain item link

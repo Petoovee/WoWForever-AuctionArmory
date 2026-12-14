@@ -6,6 +6,9 @@
 -- before the set is rebuilt with a net limit; leaving the field applies it at once. Buying
 -- lowers the budget by the buyout and the net limit by the net cost. While the set is shown
 -- the list holds only the set.
+-- With "Simulate the best set" on (Settings) and a scorer that can value a whole outfit (Gear
+-- Judge), the set is the best outfit by simulation (Plan.Refine): every slot keeps what is
+-- worn or takes an offer, and outfits are scored whole.
 
 local _, ns = ...
 local BS = {}
@@ -14,7 +17,7 @@ ns.BudgetStrip = BS
 local W = ns.Widgets
 
 local strip, tick, budgetField, netField, netLabel, summary
-local cache = { sig = nil, plan = nil }
+local cache = { sig = nil, plan = nil, simKey = nil, sim = nil }
 local lastSet
 
 function BS.Shown() return ns.db and ns.db.budget.on or false end
@@ -47,8 +50,22 @@ local function Signature(offers, snap, maxB, maxN)
 	return table.concat(parts, ",")
 end
 
+-- Is the set simulated? The setting is on and the scorer can value a whole outfit.
+function BS.Simulated()
+	return ns.db and ns.db.budget.simulate and ns.Scorer.Has("GearValue") or false
+end
+
+-- What a whole snapshot is worth on the scale, by the scorer: nil when it can't say.
+local function OutfitValue(scale)
+	return function(snap)
+		local links = {}
+		for slot, item in pairs(snap.slots) do links[slot] = item.link end
+		return ns.Scorer.GearValue(links, scale)
+	end
+end
+
 -- The best set from the eligible offers: { { offer, slot, gain }, ... }.
-function BS.Set(offers, snap)
+function BS.Set(offers, snap, scale)
 	local b = ns.db.budget
 	local money = GetMoney()
 	local budget = math.min(b.buyout or money, money)
@@ -59,6 +76,15 @@ function BS.Set(offers, snap)
 		cache.plan = ns.Plan.Build(offers, snap, money, maxN)
 	end
 	local chosen = ns.Plan.Choose(cache.plan, budget, maxN)
+	if BS.Simulated() and scale then
+		local key = sig .. "|" .. budget .. "|" .. tostring(scale)
+		if key ~= cache.simKey then
+			cache.simKey = key
+			cache.sim = ns.Plan.Refine(offers, snap, budget, maxN, OutfitValue(scale), chosen.items)
+		end
+		-- No answer from the scorer: the set adds items' points up.
+		chosen = cache.sim or chosen
+	end
 	lastSet = chosen
 	if summary then
 		if #chosen.items == 0 then

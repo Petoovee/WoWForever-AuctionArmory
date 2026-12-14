@@ -272,6 +272,99 @@ for trial = 1, 300 do
 end
 Check(planFails == 0, ("plan matches brute force (%d of %d failed)"):format(planFails, planRuns))
 
+-- A stronger, cheaper one-hander doesn't drop a shield: the best pair is the one-hander in the
+-- main hand beside the shield (36 + 17), not the one-hander in the off hand alone (40).
+do
+	local snap = Snap({ [16] = Item("INVTYPE_WEAPON", 4), [17] = Item("INVTYPE_SHIELD", 0) }, { dualWield = true })
+	local offers = { Item("INVTYPE_SHIELD", 17, { buyout = 82 }), Item("INVTYPE_WEAPON", 40, { buyout = 8 }) }
+	local chosen = P.Choose(P.Build(offers, snap, 117, nil))
+	Check(Near(chosen.g, 53) and #chosen.items == 2, "one-hander and shield together: " .. chosen.g)
+end
+
+---------------------------------------------------------------------------------------------
+-- Plan: simulating the set
+---------------------------------------------------------------------------------------------
+
+-- A whole snapshot's worth when points add up: the simulation must then find the best set.
+local function Sum(snap)
+	local total = 0
+	for _, it in pairs(snap.slots) do total = total + (it.score or 0) end
+	return total
+end
+
+local simFails = 0
+for trial = 1, 200 do
+	local snap = Snap({
+		[1] = Item("INVTYPE_HEAD", math.random(0, 20)),
+		[11] = Item("INVTYPE_FINGER", math.random(0, 10)),
+		[12] = Item("INVTYPE_FINGER", math.random(0, 10)),
+		[13] = Item("INVTYPE_TRINKET", math.random(0, 10)),
+		[16] = Item("INVTYPE_WEAPON", math.random(0, 20)),
+		[17] = Item("INVTYPE_SHIELD", math.random(0, 15)),
+	}, { dualWield = math.random() < 0.5 })
+	local offers = {}
+	for i = 1, math.random(3, 9) do
+		local loc = LOCS[math.random(1, #LOCS)]
+		offers[i] = Item(loc, math.random(0, 40), { buyout = math.random(1, 200), sell = math.random(0, 60), itemID = 6000 + i })
+	end
+	local maxB = math.random(20, 600)
+	local maxN = math.random() < 0.5 and math.random(0, 400) or nil
+	-- From nothing, and from the ladder's set.
+	for _, from in ipairs({ "nothing", "ladder" }) do
+		local start = from == "ladder" and P.Choose(P.Build(offers, snap, maxB, maxN)).items or nil
+		local got = P.Refine(offers, snap, maxB, maxN, Sum, start)
+		local brute = BruteForce(snap, offers, maxB, maxN)
+		local b, n, g = 0, 0, 0
+		for _, a in ipairs(got.items) do
+			b = b + a.offer.buyout; n = n + R.Net(a.offer.buyout, a.offer.sell); g = g + a.gain
+		end
+		if not (Near(got.g, brute) and Near(g, got.g) and b == got.b and n == got.n and b <= maxB and (not maxN or n <= maxN)) then
+			simFails = simFails + 1
+			if simFails <= 3 then
+				print(("sim trial %d from %s: %.2f (items add to %.2f), brute %.2f"):format(trial, from, got.g, g, brute))
+			end
+		end
+	end
+end
+Check(simFails == 0, ("simulation finds the best set when points add up (%d failed)"):format(simFails))
+
+-- A hit cap: hit counts in full up to 10, nothing past it. Two hit rings, each the best ring
+-- alone, are worth less together than one of them with a plain ring.
+do
+	local function Capped(snap)
+		local total, hit = 0, 0
+		for _, it in pairs(snap.slots) do
+			total = total + (it.score or 0) - (it.hit or 0)
+			hit = hit + (it.hit or 0)
+		end
+		return total + math.min(hit, 10)
+	end
+	local snap = Snap({ [11] = Item("INVTYPE_FINGER", 0), [12] = Item("INVTYPE_FINGER", 0) })
+	local hitA = Item("INVTYPE_FINGER", 12, { hit = 8, buyout = 10 })
+	local hitB = Item("INVTYPE_FINGER", 12, { hit = 8, buyout = 10 })
+	local plain = Item("INVTYPE_FINGER", 9, { buyout = 10 })
+	local offers = { hitA, hitB, plain }
+	local ladder = P.Choose(P.Build(offers, snap, 100, nil))
+	Check(Near(ladder.g, 24), "the ladder adds the two hit rings up: " .. ladder.g)
+	local got = P.Refine(offers, snap, 100, nil, Capped, ladder.items)
+	local has = {}
+	for _, a in ipairs(got.items) do has[a.offer] = true end
+	-- hit A + hit B: 4 + 4 + 10 hit = 18; a hit ring + plain: 4 + 8 + 9 = 21
+	Check(Near(got.g, 21) and has[plain] and #got.items == 2, "the simulation takes one hit ring and the plain one: " .. got.g)
+	-- A helmet full of hit makes a hit ring worth less, across kinds.
+	local helm = Item("INVTYPE_HEAD", 20, { hit = 10, buyout = 10 })
+	local snap2 = Snap({ [1] = Item("INVTYPE_HEAD", 0), [11] = Item("INVTYPE_FINGER", 0), [12] = Item("INVTYPE_FINGER", 0) })
+	local offers2 = { helm, hitA, plain }
+	local got2 = P.Refine(offers2, snap2, 100, nil, Capped, P.Choose(P.Build(offers2, snap2, 100, nil)).items)
+	-- helm 20 + plain 9 + hit ring 4 (its hit wasted) = 33
+	Check(Near(got2.g, 33), "a hit ring beside a hit helmet counts its hit as nothing: " .. got2.g)
+	-- A budget for one ring only.
+	local got3 = P.Refine(offers, snap, 10, nil, Capped, P.Choose(P.Build(offers, snap, 100, nil), 10).items)
+	Check(Near(got3.g, 12) and #got3.items == 1, "one ring for the budget of one")
+	-- No answer from the scorer: nil, and the ladder's set is used.
+	Check(P.Refine(offers, snap, 100, nil, function() return nil end, ladder.items) == nil, "no answer: nil")
+end
+
 ---------------------------------------------------------------------------------------------
 -- Consumables
 ---------------------------------------------------------------------------------------------

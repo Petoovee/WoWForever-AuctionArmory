@@ -715,6 +715,28 @@ Run(2)
 local set = ns.BudgetStrip.LastSet()
 Check(set and set.b <= 6000 and #set.items > 0, "best set chosen (" .. (set and #set.items or 0) .. " items, " .. (set and set.b or 0) .. "c)")
 
+-- The simulated best set, with a scorer that can value a whole outfit: here Pawn's points added
+-- up, so it must come to the same gain as the ladder's set.
+do
+	local has, gearValue = ns.Scorer.Has, ns.Scorer.GearValue
+	ns.Scorer.Has = function(name) return name == "GearValue" or has(name) end
+	ns.Scorer.GearValue = function(links, scale)
+		local total = 0
+		for _, link in pairs(links) do total = total + (ns.Scorer.ItemValue(link, scale) or 0) end
+		return total
+	end
+	ns.db.budget.simulate = true
+	ns.Send("BUDGET_CHANGED")
+	Run(2)
+	local sim = ns.BudgetStrip.LastSet()
+	Check(sim and set and sim ~= set and math.abs(sim.g - set.g) < 1e-6 and sim.b <= 6000,
+		"simulated best set (" .. tostring(sim and sim.g) .. " points, added up " .. tostring(set and set.g) .. ")")
+	ns.Scorer.Has, ns.Scorer.GearValue = has, gearValue
+	ns.db.budget.simulate = false
+	ns.Send("BUDGET_CHANGED")
+	Run(2)
+end
+
 -- The row tooltip, with the worn item beside it.
 for _, f in ipairs(frames) do
 	if rawget(f, "line") and f.line.row and f.scripts.OnEnter then f.scripts.OnEnter(f) break end
@@ -923,6 +945,17 @@ do
 			end
 			return total
 		end,
+		-- A whole outfit: 10 points an item; 3 hit rating on each.
+		GetTotalCharacterScore = function(_, gear)
+			local n = 0
+			for _ in pairs(gear) do n = n + 1 end
+			return n * 10, { ITEM_MOD_HIT_RATING_SHORT = n * 3 }
+		end,
+		HitRatingOf = function(t) return t.ITEM_MOD_HIT_RATING_SHORT or 0 end,
+		ExpertiseRatingOf = function() return 0 end,
+		-- Past 6 hit rating, hit counts for nothing: -1 a point here.
+		ForeverHitCapCorrection = function(_, old, new) return -(math.max(new, 6) - math.max(old, 6)) end,
+		ForeverExpertiseCorrection = function() return 0 end,
 	}
 	LoadTOC("AuctionArmory_GearJudge")
 	local G = got.scorer
@@ -944,6 +977,10 @@ do
 	-- 10 Strength (20) and 1% crit (10); 50 health is 5 Stamina (5); mana without a mana bar: nothing
 	local v = G.StatsValue({ ITEM_MOD_STRENGTH_SHORT = 10, CRIT_ANY = 1, ITEM_MOD_HEALTH_SHORT = 50, ITEM_MOD_MANA_SHORT = 150 }, spec, false)
 	Check(v and math.abs(v - 35) < 1e-9, "Gear Judge: a set of stats valued: " .. tostring(v))
+	local one = G.GearValue({ [1] = "item:1" }, spec)
+	local three = G.GearValue({ [1] = "item:1", [2] = "item:2", [3] = "item:3" }, spec)
+	Check(one and three and math.abs((three - one) - 17) < 1e-9, "Gear Judge: whole outfits, hit past the cap discounted: " .. tostring(one) .. ", " .. tostring(three))
+	Check(G.GearValue({}, "PAWN_SCALE") == nil, "Gear Judge: no outfit value on another scale")
 	local before = asked
 	changedFn()
 	Check(got.changed == 0, "Gear Judge: a change waits a moment")

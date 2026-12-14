@@ -76,11 +76,12 @@ AddOns list), and `## X-AuctionArmory-Scorer: <name>`, which is how AuctionArmor
 **What a scorer gives** (the full contract is at the top of `Scorer.lua`): its name; whether
 it is ready; the scales the character can be scored on, their names, and a default scale; an
 item's points (nil while loading, 0 for no record); optionally the points of a set of stats
-(consumables) and weapon options per scale.
+(consumables), what a whole outfit is worth (the simulated best set, section 8) and weapon
+options per scale.
 It tells AuctionArmory when it is ready and when its scales change. Every call into it is
 guarded: an error is reported once and reads as no answer, never as an error in the middle
-of a scan. Without the optional parts, consumables are listed without a score and both hands
-are allowed.
+of a scan. Without the optional parts, consumables are listed without a score, the best set
+adds items' points up, and both hands are allowed.
 
 **The scale** (each character keeps its own):
 1. the scale chosen in the tab's scale field, while the scorer still offers it,
@@ -142,6 +143,7 @@ its `SGJ_API_Info.md`); items go through it only.
 | An item's score | `SharpiesGearJudgeAPI.ScoreItem(link).itemScore` | gear scoring |
 | Notice when scores change | `SharpiesGearJudgeAPI.RegisterCallback("SCORES_CHANGED")` | the change watcher |
 | A set of stats that is not an item (an elixir) | internals: `MSC.GetCurrentWeights`, `MSC.GetItemScore`, `MSC.RatingIndexMap`, `MSC:GetRatingPercent` | consumables |
+| What a whole outfit is worth | internals: `MSC:GetTotalCharacterScore`, `MSC.ForeverHitCapCorrection`, `MSC.ForeverExpertiseCorrection`, `MSC.HitRatingOf`, `MSC.ExpertiseRatingOf` | the simulated best set |
 
 - **One scale:** Gear Judge judges the played character by one profile at a time, chosen by
   Gear Judge from the talents (or by hand in its settings). That profile is the one scale; when
@@ -160,6 +162,12 @@ its `SGJ_API_Info.md`); items go through it only.
   defense as ratings and converts them itself, so the data's percent (and defense points) go in
   as the rating that gives that much. Health and mana count as Stamina and Intellect where the
   profile weighs neither.
+- **A whole outfit** (the simulated best set, section 8) is Gear Judge's own total for the
+  character wearing it: every item's score, set bonuses, gems and the meta gem, weapon skill.
+  Hit and expertise go on their true curves from the worn gear's (past a cap they count for
+  less), as Gear Judge prices a single swap. Internals, guarded: if they change, the best set
+  adds items' points up. Gear Judge's defense-floor penalty (a tank dropping below its defense
+  target) isn't applied.
 - **No weapon options:** Gear Judge doesn't say which hands a profile allows (it keeps shield
   tanks off two-handers in its own scores), so both hands are allowed.
 
@@ -387,9 +395,10 @@ of a kind than can be worn at once.
   - **With a net limit,** it becomes a front over three things: buyout, net cost and gain. No
     thinning, so the result is always the best set. (Expected cost: a stall of up to
     ~0.3 s for 3 000 offers, up to ~2.7 s for loose limits on huge auction houses.)
-- **Pruning:** an offer is dropped up front when, for each slot the kind has room for,
-  another offer is at least as strong and costs no more, both now and in the end with a net
-  limit.
+- **Pruning:** an offer is dropped up front when as many other offers as the kind has
+  slots can go where it goes, are at least as strong and cost no more, both now and in the end
+  with a net limit (a two-hander needs one). Two for a shield, though it only goes in the off
+  hand: a stronger one-hander may be wanted in the main hand beside it.
 - **Empty budget fields** mean all the gold you have. Empty net fields mean no limit. A net
   limit at or above the budget does nothing (net cost is never more than the buyout) and is
   shown dimmed.
@@ -398,6 +407,28 @@ of a kind than can be worn at once.
 - **Buying** lowers the budget by the buyout and the net limit by the net cost.
 - **While the set is shown,** the list holds only the set, and the price filters and Top N
   are greyed out. The character's own filters (armor, weapons and so on) still apply.
+
+**Simulating the set** (a setting, "Simulate the best set", off by default while it is
+tested). The ladder adds each item's gain as if it were bought alone. That is exact for Pawn,
+whose points add up, but not for Gear Judge: hit past a cap counts for less, set bonuses need
+their pieces, a meta gem needs its colors. With the setting on and a scorer that can value a
+whole outfit, the set is the best outfit for the budget: every slot keeps what is worn (or
+bought here) or takes an offer, and an outfit is worth what the scorer says the whole of it
+is worth.
+
+- **Rounds from the ladder's set.** One round goes kind by kind: with the rest of the set
+  worn, every offer of that kind, and every pair for rings, trinkets and hands, is scored as a
+  whole outfit, and the set is chosen again from those gains. Each new set is scored whole;
+  rounds go on until the set stops changing (at most 5), and the best-scoring set is kept.
+- **Pruning** is by what an offer adds with the rest of the set worn, keeping two spares per
+  slot for the kinds with two, since two items of one kind can be worth less together than
+  apart.
+- **Each item's gain** in the list is what it adds when the set's items are put on in order,
+  so the gains add up to the set's.
+- **Not exact:** a set bonus that pays only when two or more new pieces come together is found
+  only when one of them is worth having on its own. With points that add up, it finds the same
+  set as the ladder (checked against brute force).
+- **The single-item list is unchanged:** each row is still that item bought alone.
 
 ---
 
@@ -542,7 +573,7 @@ to keep everything inline.
 | `Scan.lua` | gear scan steps 1–2, candidates, slow-loading rows, scan statistics | yes | 500 |
 | `Prices.lua` | real prices: before and after a purchase, and for rows holding the player's own auctions | yes | 200 |
 | `Results.lua` | offers into rows: net cost, per point, Top N, hide worse deals, character filters, the "left out" summary | no | 300 |
-| `Plan.lua` | best set: ladder, 3-D front, pruning, choosing a rung | no | 350 |
+| `Plan.lua` | best set: ladder, 3-D front, pruning, choosing a rung, the simulation | no | 450 |
 | `ConsumableData.lua` | generated, not written by hand | no | data |
 | `ConsumableScan.lua` | consumables browse and the can-use check | yes | 200 |
 | `Consumables.lua` | kinds, values, order, best per kind, rows | no | 250 |

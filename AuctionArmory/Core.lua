@@ -26,6 +26,7 @@ local ACCOUNT_DEFAULTS = {
 		on = false,
 		buyout = nil,   -- copper; nil is all the gold you have
 		net = nil,      -- copper; nil is no limit
+		simulate = false,   -- score whole outfits, for a scorer that can (Settings)
 	},
 	consumables = {
 		afford = false,

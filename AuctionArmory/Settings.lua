@@ -1,7 +1,7 @@
 -- AuctionArmory: Settings
 -- The settings page, a page in the game's own Settings window (AddOns list), opened from
--- the button on the tabs. It holds the bag-arrow switch and the scorer to use. Everything
--- else lives on the tabs.
+-- the button on the tabs. It holds the scorer to use and whether the best set is simulated.
+-- Everything else lives on the tabs.
 
 local _, ns = ...
 local S = {}
@@ -11,6 +11,7 @@ local W = ns.Widgets
 local panel, category
 local scorerTicks = {}
 local scorerHeading, scorerNote, reload
+local simHeading, simTick, simNote
 
 local function Refresh()
 	if not panel or not panel:IsVisible() then return end
@@ -49,6 +50,16 @@ local function Refresh()
 	scorerNote:ClearAllPoints()
 	scorerNote:SetPoint("TOPLEFT", 16, y - 2)
 	reload:SetShown(switching and true or false)
+
+	-- The best set: simulated or added up. Below the scorers, whose list grows.
+	simHeading:ClearAllPoints()
+	simHeading:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, switching and -40 or -18)
+	simTick:SetChecked(ns.db.budget.simulate)
+	if not ns.Scorer.Ready() or ns.Scorer.Has("GearValue") then
+		simNote:SetText("Off: each item's gain is added up as if it were bought alone.")
+	else
+		simNote:SetText(ns.Scorer.Label() .. "'s points add up, so this changes nothing with it.")
+	end
 end
 
 local function Create()
@@ -68,6 +79,20 @@ local function Create()
 	reload = W.Button(panel, "Reload", 80, 20, function() ReloadUI() end)
 	reload:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, -6)
 	reload:Hide()
+
+	simHeading = W.Heading(panel, "Best set", 12)
+	simTick = W.Tick(panel, "Simulate the best set (testing)", function(on)
+		ns.db.budget.simulate = on
+		ns.Send("BUDGET_CHANGED")
+	end)
+	simTick:SetPoint("TOPLEFT", simHeading, "BOTTOMLEFT", 2, -8)
+	simTick.tip = "Finds the best outfit from what you wear and the offers within the budget: "
+		.. "every slot keeps its item or takes an offer, and each outfit is scored whole, so hit "
+		.. "past a cap, set bonuses and meta gems count. For a scorer whose points don't simply "
+		.. "add up: Gear Judge."
+	simNote = W.Text(panel, 11, "dim")
+	simNote:SetWidth(520)
+	simNote:SetPoint("TOPLEFT", simTick, "BOTTOMLEFT", -2, -6)
 
 	panel:SetScript("OnShow", Refresh)
 

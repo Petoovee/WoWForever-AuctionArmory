@@ -9,9 +9,11 @@
 -- An item's points are Gear Judge's own score for it (SharpiesGearJudgeAPI.ScoreItem's
 -- itemScore): the number its tooltip shows, in the slot it would go to.
 --
--- Items go through Gear Judge's public API only. Consumables (StatsValue) have no public
--- call, so that part uses Gear Judge's internals, guarded: if a Gear Judge update changes them,
--- consumables are listed without a score and nothing else is affected.
+-- Items go through Gear Judge's public API only. Consumables (StatsValue) and whole outfits
+-- (GearValue, for the simulated best set) have no public call, so those parts use Gear
+-- Judge's internals, guarded: if a Gear Judge update changes them, consumables are listed
+-- without a score, the best set adds items' points up as with Pawn, and nothing else is
+-- affected.
 
 local API = AuctionArmory
 local G = { label = "Gear Judge" }
@@ -151,6 +153,55 @@ function G.StatsValue(stats, scale, hasMana)
 end
 
 ---------------------------------------------------------------------------------------------
+-- A whole outfit (the simulated best set): Gear Judge's internals, guarded
+---------------------------------------------------------------------------------------------
+
+-- Hit and expertise on the worn gear, as Gear Judge's own total reads them: the point their
+-- curves are measured from. Kept until Gear Judge's scores change.
+local worn
+
+-- What an outfit ({ [slotID] = link }) is worth: Gear Judge's total for the whole character
+-- (every item's score, set bonuses, gems and the meta gem, weapon skill), with hit and
+-- expertise on their true curves (past a cap they count for less), as Gear Judge prices a
+-- single swap. Only the difference between two outfits counts. nil when Gear Judge's internals
+-- aren't as expected. The defense floor penalty of Gear Judge's single swaps isn't applied.
+function G.GearValue(links, scale)
+	local msc = _G.MSC
+	if type(links) ~= "table" or not G.ScaleExists(scale) then return nil end
+	if type(msc) ~= "table" or type(msc.GetTotalCharacterScore) ~= "function"
+		or type(msc.GetCurrentWeights) ~= "function" then
+		return nil
+	end
+	local weights, key = msc.GetCurrentWeights()
+	if type(weights) ~= "table" or key ~= scale then return nil end
+	local gear = {}
+	for slot, link in pairs(links) do gear[slot] = link end
+	local score, totals = msc:GetTotalCharacterScore(gear, weights, key)
+	score = tonumber(score)
+	if not score then return nil end
+
+	if msc.IsForever and type(totals) == "table" then
+		if not worn or worn.key ~= key then
+			local wornGear = {}
+			for slot = 1, 19 do wornGear[slot] = GetInventoryItemLink("player", slot) end
+			local _, wornTotals = msc:GetTotalCharacterScore(wornGear, weights, key)
+			if type(wornTotals) ~= "table" then return nil end
+			worn = { key = key, totals = wornTotals }
+		end
+		-- (false: from the character's own hit, as Gear Judge does for what you wear)
+		if type(msc.ForeverHitCapCorrection) == "function" and type(msc.HitRatingOf) == "function" then
+			score = score + (tonumber(msc.ForeverHitCapCorrection(weights,
+				msc.HitRatingOf(worn.totals), msc.HitRatingOf(totals), false)) or 0)
+		end
+		if type(msc.ForeverExpertiseCorrection) == "function" and type(msc.ExpertiseRatingOf) == "function" then
+			score = score + (tonumber(msc.ForeverExpertiseCorrection(weights,
+				msc.ExpertiseRatingOf(worn.totals), msc.ExpertiseRatingOf(totals), false)) or 0)
+		end
+	end
+	return score
+end
+
+---------------------------------------------------------------------------------------------
 -- Telling AuctionArmory
 ---------------------------------------------------------------------------------------------
 
@@ -161,6 +212,7 @@ local pending
 -- answers go at once, AuctionArmory hears of it half a second after the last change.
 local function Changed()
 	wipe(values)
+	worn = nil
 	if not readySent then return end
 	if pending then pending:Cancel() end
 	pending = C_Timer.NewTimer(0.5, function()
@@ -178,6 +230,7 @@ ticker = C_Timer.NewTicker(0.5, function()
 	ticker:Cancel()
 	readySent = true
 	wipe(values)
+	worn = nil
 	local sgj = SGJ()
 	if sgj.RegisterCallback then sgj.RegisterCallback("SCORES_CHANGED", Changed) end
 	API.ScorerReady()
