@@ -1,7 +1,9 @@
 -- AuctionArmory: Bought
 -- One record of gear bought here and not yet worn, kept account-wide with each entry saying
 -- which character bought it. Gear counts the played character's entries as worn.
---   entry = { link, itemID, to = the buyer's key, at = time() }
+--   entry = { link, itemID, to = the buyer's key, at = time(), slot }
+-- slot: where the simulated best set put it, when it was bought from that set; it then
+-- counts as worn there even if it isn't an upgrade alone (a set piece).
 -- An entry is cleared when that character wears the item, or when the item is clearly gone:
 -- not in its bags, bank or mail once the game has listed them (after the entry was made).
 
@@ -13,12 +15,12 @@ local function List() return ns.db and ns.db.bought or {} end
 
 local function Changed() ns.Send("BOUGHT_CHANGED") end
 
--- Writes down gear the played character just bought.
-function B.Add(link)
+-- Writes down gear the played character just bought. slot: see above, or nil.
+function B.Add(link, slot)
 	local me = ns.Roster.MyKey()
 	if not link or not me then return end
 	local list = List()
-	list[#list + 1] = { link = link, itemID = ns.ItemID(link), to = me, at = time() }
+	list[#list + 1] = { link = link, itemID = ns.ItemID(link), to = me, at = time(), slot = slot }
 	Changed()
 end
 

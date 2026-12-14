@@ -76,8 +76,8 @@ AddOns list), and `## X-AuctionArmory-Scorer: <name>`, which is how AuctionArmor
 **What a scorer gives** (the full contract is at the top of `Scorer.lua`): its name; whether
 it is ready; the scales the character can be scored on, their names, and a default scale; an
 item's points (nil while loading, 0 for no record); optionally the points of a set of stats
-(consumables), what a whole outfit is worth (the simulated best set, section 8) and weapon
-options per scale.
+(consumables), what a whole outfit is worth split into the totals that make it not add up
+and the rest (the simulated best set, section 8), and weapon options per scale.
 It tells AuctionArmory when it is ready and when its scales change. Every call into it is
 guarded: an error is reported once and reads as no answer, never as an error in the middle
 of a scan. Without the optional parts, consumables are listed without a score, the best set
@@ -143,7 +143,7 @@ its `SGJ_API_Info.md`); items go through it only.
 | An item's score | `SharpiesGearJudgeAPI.ScoreItem(link).itemScore` | gear scoring |
 | Notice when scores change | `SharpiesGearJudgeAPI.RegisterCallback("SCORES_CHANGED")` | the change watcher |
 | A set of stats that is not an item (an elixir) | internals: `MSC.GetCurrentWeights`, `MSC.GetItemScore`, `MSC.RatingIndexMap`, `MSC:GetRatingPercent` | consumables |
-| What a whole outfit is worth | internals: `MSC:GetTotalCharacterScore`, `MSC.ForeverHitCapCorrection`, `MSC.ForeverExpertiseCorrection`, `MSC.HitRatingOf`, `MSC.ExpertiseRatingOf` | the simulated best set |
+| What a whole outfit is worth, an item's part of the totals, what totals are worth | internals: `MSC:GetTotalCharacterScore`, `MSC.GetItemScore`, `MSC.SetBonusScores`, `MSC:CheckMetaRequirements`, `MSC.GetGemStatsByID`, `MSC.SafeGetItemStats`, `MSC:GetItemGems`, `MSC.ForeverHitCapCorrection`, `MSC.ForeverExpertiseCorrection`, `MSC.HitRatingOf`, `MSC.ExpertiseRatingOf` | the simulated best set |
 
 - **One scale:** Gear Judge judges the played character by one profile at a time, chosen by
   Gear Judge from the talents (or by hand in its settings). That profile is the one scale; when
@@ -165,9 +165,17 @@ its `SGJ_API_Info.md`); items go through it only.
 - **A whole outfit** (the simulated best set, section 8) is Gear Judge's own total for the
   character wearing it: every item's score, set bonuses, gems and the meta gem, weapon skill.
   Hit and expertise go on their true curves from the worn gear's (past a cap they count for
-  less), as Gear Judge prices a single swap. Internals, guarded: if they change, the best set
-  adds items' points up. Gear Judge's defense-floor penalty (a tank dropping below its defense
-  target) isn't applied.
+  less), as Gear Judge prices a single swap. Gear Judge's defense-floor penalty (a tank
+  dropping below its defense target) isn't applied.
+- **The totals:** that total is every item's own score (weapon skill looks only at the two
+  hands, chosen together) plus what some totals across the outfit are worth: pieces of each
+  set, gem colors and the meta gem, hit and expertise. The connector gives an item's part of
+  those totals (from Gear Judge's total for the item alone) and what a set of them is worth
+  (set bonuses, whose stats count toward hit too; the meta gem's stats lost when its colors
+  aren't met; the cap curves), all from Gear Judge's own functions and data. An outfit's total
+  less what its totals are worth then adds up item by item, which the best set relies on and
+  checks on the set it picks. Internals, guarded: if they change, the best set adds items'
+  points up.
 - **No weapon options:** Gear Judge doesn't say which hands a profile allows (it keeps shield
   tanks off two-handers in its own scores), so both hands are allowed.
 
@@ -194,8 +202,11 @@ gear, and calls no game functions, so it can be tested offline.
   an upgrade. A character holding a two-hander who says "ONE" gets offered a one-hander plus a
   shield as the hands will be, without the two-hander.
 - **Unique-equipped:** a second copy can't go beside the first.
-- **Bought but not worn yet:** an item bought here counts as worn (section 10), so the list
-  doesn't offer a second chest to replace the one in the mailbox.
+- **Bought but not worn yet:** an item bought here counts as worn (section 10) where it is an
+  upgrade, so the list doesn't offer a second chest to replace the one in the mailbox. One
+  bought from the simulated best set (section 8) counts as worn in the slot the set put it in,
+  upgrade alone or not (a set piece): the purchase record keeps that slot. Others that aren't
+  upgrades don't, so an item bought and then outdone by something worn doesn't hide it.
 
 ---
 
@@ -407,27 +418,41 @@ of a kind than can be worn at once.
 - **Buying** lowers the budget by the buyout and the net limit by the net cost.
 - **While the set is shown,** the list holds only the set, and the price filters and Top N
   are greyed out. The character's own filters (armor, weapons and so on) still apply.
+- **The summary** is one short line: "+43 from 6 items for 4g 30s 63c", led by "Simulated:"
+  or "Added up:" while the simulation setting is on, with a red "!" when the simulated set
+  scored whole disagrees with the search. Hovering it shows the rest: points, buyout and net
+  cost, how the set was found (and why it was added up), and the disagreement.
 
-**Simulating the set** (a setting, "Simulate the best set", off by default while it is
-tested). The ladder adds each item's gain as if it were bought alone. That is exact for Pawn,
+**Simulating the set** (a setting, "Simulate the best set", under Gear Judge's entry in
+"Scored with" on the settings page, off by default while it is tested). The ladder adds each item's gain as if it were bought alone. That is exact for Pawn,
 whose points add up, but not for Gear Judge: hit past a cap counts for less, set bonuses need
-their pieces, a meta gem needs its colors. With the setting on and a scorer that can value a
-whole outfit, the set is the best outfit for the budget: every slot keeps what is worn (or
-bought here) or takes an offer, and an outfit is worth what the scorer says the whole of it
-is worth.
+their pieces, a meta gem needs its colors. With the setting on and a scorer that can split an
+outfit's worth (section 2: what some totals across it are worth, and the rest, which adds
+up), the set is the best outfit for the budget: every slot keeps what is worn (or bought here)
+or takes an offer, and an outfit is worth what the scorer says the whole of it is worth.
 
-- **Rounds from the ladder's set.** One round goes kind by kind: with the rest of the set
-  worn, every offer of that kind, and every pair for rings, trinkets and hands, is scored as a
-  whole outfit, and the set is chosen again from those gains. Each new set is scored whole;
-  rounds go on until the set stops changing (at most 5), and the best-scoring set is kept.
-- **Pruning** is by what an offer adds with the rest of the set worn, keeping two spares per
-  slot for the kinds with two, since two items of one kind can be worth less together than
-  apart.
+- **Tracking the totals.** A choice for a kind (nothing, or one way to wear one or two of its
+  offers) has its own points: what it adds to the whole outfit less what its change of the
+  totals is worth. Two outfits with the same totals differ by points that add up, so the
+  search goes kind by kind keeping, for each set of totals reached, the best outfits at each
+  price, as the ladder does. At the end each set of totals is worth what the scorer says, and
+  the best outfit wins. Exact, whatever the number of hit or set items; trying every
+  combination of them instead was found to run into the millions of outfits.
+- **The candidates** are the upgrades (each beats what is worn somewhere alone), as for the
+  list, and every other wearable offer with a part of the totals (hit, expertise, a set
+  piece, gems) or for the hands: two set pieces each worse than what is worn can be better
+  together, and so can a one-hander and a shield against a worn two-hander. Other offers that
+  aren't upgrades never help. A set item that isn't an upgrade alone is listed
+  while the set is shown.
+- **Pruning** drops an offer only for others that change the totals the same way in the same
+  slots, since only those differ by points that add up.
+- **Checked:** the winner is scored whole once more; if that disagrees with the search's total,
+  the summary says by how much (the scorer's split didn't add up).
+- **Over frames:** the search runs 33 ms a frame (about 30 frames a second while it runs); meanwhile the summary says how
+  far it is and the list shows the added-up set. Past 20 000 different totals it stops, says
+  so, and the set is added up.
 - **Each item's gain** in the list is what it adds when the set's items are put on in order,
   so the gains add up to the set's.
-- **Not exact:** a set bonus that pays only when two or more new pieces come together is found
-  only when one of them is worth having on its own. With points that add up, it finds the same
-  set as the ladder (checked against brute force).
 - **The single-item list is unchanged:** each row is still that item bought alone.
 
 ---
@@ -538,8 +563,9 @@ Upgrade arrows in the bags were here, from the scorer's rule (for Pawn,
   (`tools/make-textures.py`). The tabs sit inside the auction house window (800×538) and are
   added with LibAHTab (MIT, bundled unmodified, already handles Forever's client).
 - **Settings page:** opened from the button on the Upgrades tab, and listed in the game's
-  own AddOns settings. It holds the scorer to use. Everything else
-  lives on the tabs (filters, scale).
+  own AddOns settings. It holds the scorer to use, with Gear Judge's option indented under
+  its entry ("Simulate the best set", section 8; dimmed while Gear Judge isn't the scorer in
+  use). Everything else lives on the tabs (filters, scale).
 - **Two save files:** account settings and cards in `AuctionArmoryDB`, the per-character
   rest (scan statistics) in `AuctionArmoryCharDB`.
 - **Debounced events:** gear, bags and skills fire in bursts, so the work runs once after the

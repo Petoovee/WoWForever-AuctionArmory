@@ -16,7 +16,14 @@
 --   GearValue(links, scale)        optional: what a whole outfit ({ [slotID] = link }) is worth,
 --                                  for a scorer whose points don't simply add up (caps, set
 --                                  bonuses); only the difference between two outfits counts.
---                                  The best set simulates with it when the setting is on.
+--   Totals(link, scale, slot)      optional, with GearValue and TotalsValue: the item's part,
+--                                  worn in the slot, of the totals across an outfit that make
+--                                  its worth not add up ({ [name] = number }, such as total
+--                                  hit); nil while loading.
+--   TotalsValue(totals, scale)     what a set of those totals is worth, such that an outfit's
+--                                  GearValue less TotalsValue of its totals adds up item by
+--                                  item. With the three, the best set is simulated when the
+--                                  setting is on.
 --   WeaponOptions(scale)           optional: { oneHand = bool, twoHand = bool }
 -- and tells AuctionArmory when it is ready (ScorerReady) and when its scales changed
 -- (ScoresChanged). A card is plain data: key, class, classID, level, tree, and so on.
@@ -37,6 +44,7 @@ local NumAddOns = A.GetNumAddOns or GetNumAddOns
 local AddOnInfo = A.GetAddOnInfo or GetAddOnInfo
 local Metadata = A.GetAddOnMetadata or GetAddOnMetadata
 local LoadAddOnFn = A.LoadAddOn or LoadAddOn
+local IsLoaded = A.IsAddOnLoaded or IsAddOnLoaded
 
 ---------------------------------------------------------------------------------------------
 -- The public interface a scorer uses
@@ -81,10 +89,15 @@ function S.Installed()
 	local out = {}
 	if not (NumAddOns and AddOnInfo and Metadata) then return out end
 	for i = 1, NumAddOns() or 0 do
-		local name, _, _, loadable = AddOnInfo(i)
+		local name, _, _, loadable, reason = AddOnInfo(i)
 		local label = name and Metadata(name, FIELD)
-		-- loadable is false when the game can't load it (what it scores with is missing or off)
-		if label and label ~= "" then out[#out + 1] = { addon = name, label = label, loadable = loadable ~= false } end
+		-- loadable is false when the game can't load it (what it scores with is missing or off),
+		-- but also, with the reason "DEMAND_LOADED", for any addon that loads on demand (every
+		-- scorer): that one can load.
+		if label and label ~= "" then
+			local can = loadable ~= false or reason == "DEMAND_LOADED" or (IsLoaded and IsLoaded(name)) or false
+			out[#out + 1] = { addon = name, label = label, loadable = can and true or false }
+		end
 	end
 	table.sort(out, function(a, b) return a.label < b.label end)
 	return out
@@ -196,6 +209,20 @@ end
 function S.GearValue(links, scale)
 	if type(links) ~= "table" or not S.ScaleExists(scale) then return nil end
 	local v = Call("GearValue", links, scale)
+	return type(v) == "number" and v or nil
+end
+
+-- The item's part of the totals in a slot; nil when the scorer can't say.
+function S.Totals(link, scale, slot)
+	if not link or not S.ScaleExists(scale) then return nil end
+	local t = Call("Totals", link, scale, slot)
+	return type(t) == "table" and t or nil
+end
+
+-- What a set of totals is worth; nil when the scorer can't say.
+function S.TotalsValue(totals, scale)
+	if type(totals) ~= "table" or not S.ScaleExists(scale) then return nil end
+	local v = Call("TotalsValue", totals, scale)
 	return type(v) == "number" and v or nil
 end
 

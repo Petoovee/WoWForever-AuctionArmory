@@ -639,7 +639,8 @@ function S.Offers()
 	return offers
 end
 
--- Every scored row that can be worn, upgrade or not (the best set's hands can use them).
+-- Every scored row that can be worn, upgrade or not (the simulated best set tries the ones with
+-- hit, set pieces and the like, and those for the hands).
 function S.Ready()
 	local out = {}
 	for _, id in ipairs(run.order) do

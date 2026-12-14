@@ -285,84 +285,173 @@ end
 -- Plan: simulating the set
 ---------------------------------------------------------------------------------------------
 
--- A whole snapshot's worth when points add up: the simulation must then find the best set.
-local function Sum(snap)
-	local total = 0
-	for _, it in pairs(snap.slots) do total = total + (it.score or 0) end
-	return total
+-- A toy scorer whose points don't add up: hit counts in full up to 10 and not past it, and
+-- two pieces of set "S" worn give 6 more. Its totals are hit and pieces of S; the rest of an
+-- item's points (score less hit) add up.
+local function Toy(snap)
+	local total, hit, set = 0, 0, 0
+	for _, it in pairs(snap.slots) do
+		total = total + (it.score or 0) - (it.hit or 0)
+		hit = hit + (it.hit or 0)
+		if it.set == "S" then set = set + 1 end
+	end
+	return total + math.min(hit, 10) + (set >= 2 and 6 or 0)
+end
+local function ToyTotals(item)
+	return { hit = item.hit, ["set:S"] = item.set == "S" and 1 or nil }
+end
+local function ToyWorth(t)
+	return math.min(t.hit or 0, 10) + ((t["set:S"] or 0) >= 2 and 6 or 0)
+end
+local function Sim(offers, snap, maxB, maxN, value, totals, worth, extra)
+	return P.Simulate(offers, snap, maxB, maxN, value or Toy, totals or ToyTotals, worth or ToyWorth, nil, extra)
+end
+
+-- Every outfit there is: every subset of the offers, put on in every order and every way.
+local function EveryOutfit(snap, offers, maxB, maxN, value)
+	snap = C.Normalize(snap)
+	local base, best = value(snap), 0
+	local function Worn(s, it)
+		for _, v in pairs(s.slots) do if v == it then return true end end
+		return false
+	end
+	local function Try(list)
+		local used = {}
+		local function Place(s, k)
+			if k > #list then
+				for _, it in ipairs(list) do if not Worn(s, it) then return end end
+				local v = value(s) - base
+				if v > best then best = v end
+				return
+			end
+			for i = 1, #list do
+				if not used[i] then
+					used[i] = true
+					for _, p in ipairs(C.Placements(s, list[i])) do Place(C.Apply(s, list[i], p), k + 1) end
+					used[i] = false
+				end
+			end
+		end
+		Place(snap, 1)
+	end
+	for mask = 1, 2 ^ #offers - 1 do
+		local list, b, n, m = {}, 0, 0, mask
+		for i = 1, #offers do
+			if m % 2 == 1 then
+				list[#list + 1] = offers[i]
+				b = b + offers[i].buyout
+				n = n + R.Net(offers[i].buyout, offers[i].sell)
+			end
+			m = math.floor(m / 2)
+		end
+		if b <= maxB and (not maxN or n <= maxN) then Try(list) end
+	end
+	return best
 end
 
 local simFails = 0
-for trial = 1, 200 do
+for trial = 1, 300 do
+	local function Stats()
+		return { hit = math.random() < 0.4 and math.random(1, 8) or nil, set = math.random() < 0.2 and "S" or nil }
+	end
+	local function Worn(loc, lo, hi) return Item(loc, math.random(lo, hi), Stats()) end
 	local snap = Snap({
-		[1] = Item("INVTYPE_HEAD", math.random(0, 20)),
-		[11] = Item("INVTYPE_FINGER", math.random(0, 10)),
-		[12] = Item("INVTYPE_FINGER", math.random(0, 10)),
-		[13] = Item("INVTYPE_TRINKET", math.random(0, 10)),
-		[16] = Item("INVTYPE_WEAPON", math.random(0, 20)),
-		[17] = Item("INVTYPE_SHIELD", math.random(0, 15)),
+		[1] = Worn("INVTYPE_HEAD", 0, 20),
+		[11] = Worn("INVTYPE_FINGER", 0, 10),
+		[12] = Worn("INVTYPE_FINGER", 0, 10),
+		[13] = Worn("INVTYPE_TRINKET", 0, 10),
+		[16] = Worn("INVTYPE_WEAPON", 0, 20),
+		[17] = Worn("INVTYPE_SHIELD", 0, 15),
 	}, { dualWield = math.random() < 0.5 })
 	local offers = {}
-	for i = 1, math.random(3, 9) do
-		local loc = LOCS[math.random(1, #LOCS)]
-		offers[i] = Item(loc, math.random(0, 40), { buyout = math.random(1, 200), sell = math.random(0, 60), itemID = 6000 + i })
+	for i = 1, math.random(3, 7) do
+		local extra = Stats()
+		extra.buyout, extra.sell, extra.itemID = math.random(1, 200), math.random(0, 60), 7000 + i
+		offers[i] = Item(LOCS[math.random(1, #LOCS)], math.random(0, 40), extra)
 	end
 	local maxB = math.random(20, 600)
 	local maxN = math.random() < 0.5 and math.random(0, 400) or nil
-	-- From nothing, and from the ladder's set.
-	for _, from in ipairs({ "nothing", "ladder" }) do
-		local start = from == "ladder" and P.Choose(P.Build(offers, snap, maxB, maxN)).items or nil
-		local got = P.Refine(offers, snap, maxB, maxN, Sum, start)
-		local brute = BruteForce(snap, offers, maxB, maxN)
-		local b, n, g = 0, 0, 0
-		for _, a in ipairs(got.items) do
-			b = b + a.offer.buyout; n = n + R.Net(a.offer.buyout, a.offer.sell); g = g + a.gain
-		end
-		if not (Near(got.g, brute) and Near(g, got.g) and b == got.b and n == got.n and b <= maxB and (not maxN or n <= maxN)) then
-			simFails = simFails + 1
-			if simFails <= 3 then
-				print(("sim trial %d from %s: %.2f (items add to %.2f), brute %.2f"):format(trial, from, got.g, g, brute))
-			end
+	local got = Sim(offers, snap, maxB, maxN)
+	local every = EveryOutfit(snap, offers, maxB, maxN, Toy)
+	local b, n, g = 0, 0, 0
+	for _, a in ipairs(got.items) do
+		b = b + a.offer.buyout; n = n + R.Net(a.offer.buyout, a.offer.sell); g = g + a.gain
+	end
+	if not (Near(got.g, every) and Near(g, got.g) and not got.mismatch and b == got.b and n == got.n
+		and b <= maxB and (not maxN or n <= maxN)) then
+		simFails = simFails + 1
+		if simFails <= 3 then
+			print(("sim trial %d: %.2f (items add to %.2f, mismatch %s), every outfit %.2f"):format(
+				trial, got.g, g, tostring(got.mismatch), every))
 		end
 	end
 end
-Check(simFails == 0, ("simulation finds the best set when points add up (%d failed)"):format(simFails))
+Check(simFails == 0, ("simulation finds the best outfit with caps and set bonuses (%d failed)"):format(simFails))
 
--- A hit cap: hit counts in full up to 10, nothing past it. Two hit rings, each the best ring
--- alone, are worth less together than one of them with a plain ring.
 do
-	local function Capped(snap)
-		local total, hit = 0, 0
-		for _, it in pairs(snap.slots) do
-			total = total + (it.score or 0) - (it.hit or 0)
-			hit = hit + (it.hit or 0)
-		end
-		return total + math.min(hit, 10)
-	end
+	-- Two hit rings, each the best ring alone, are worth less together than one of them with a
+	-- plain ring.
 	local snap = Snap({ [11] = Item("INVTYPE_FINGER", 0), [12] = Item("INVTYPE_FINGER", 0) })
 	local hitA = Item("INVTYPE_FINGER", 12, { hit = 8, buyout = 10 })
 	local hitB = Item("INVTYPE_FINGER", 12, { hit = 8, buyout = 10 })
 	local plain = Item("INVTYPE_FINGER", 9, { buyout = 10 })
 	local offers = { hitA, hitB, plain }
-	local ladder = P.Choose(P.Build(offers, snap, 100, nil))
-	Check(Near(ladder.g, 24), "the ladder adds the two hit rings up: " .. ladder.g)
-	local got = P.Refine(offers, snap, 100, nil, Capped, ladder.items)
+	Check(Near(P.Choose(P.Build(offers, snap, 100, nil)).g, 24), "added up, the two hit rings")
+	local got = Sim(offers, snap, 100, nil)
 	local has = {}
 	for _, a in ipairs(got.items) do has[a.offer] = true end
 	-- hit A + hit B: 4 + 4 + 10 hit = 18; a hit ring + plain: 4 + 8 + 9 = 21
-	Check(Near(got.g, 21) and has[plain] and #got.items == 2, "the simulation takes one hit ring and the plain one: " .. got.g)
-	-- A helmet full of hit makes a hit ring worth less, across kinds.
-	local helm = Item("INVTYPE_HEAD", 20, { hit = 10, buyout = 10 })
-	local snap2 = Snap({ [1] = Item("INVTYPE_HEAD", 0), [11] = Item("INVTYPE_FINGER", 0), [12] = Item("INVTYPE_FINGER", 0) })
-	local offers2 = { helm, hitA, plain }
-	local got2 = P.Refine(offers2, snap2, 100, nil, Capped, P.Choose(P.Build(offers2, snap2, 100, nil)).items)
-	-- helm 20 + plain 9 + hit ring 4 (its hit wasted) = 33
-	Check(Near(got2.g, 33), "a hit ring beside a hit helmet counts its hit as nothing: " .. got2.g)
-	-- A budget for one ring only.
-	local got3 = P.Refine(offers, snap, 10, nil, Capped, P.Choose(P.Build(offers, snap, 100, nil), 10).items)
-	Check(Near(got3.g, 12) and #got3.items == 1, "one ring for the budget of one")
-	-- No answer from the scorer: nil, and the ladder's set is used.
-	Check(P.Refine(offers, snap, 100, nil, function() return nil end, ladder.items) == nil, "no answer: nil")
+	Check(Near(got.g, 21) and has[plain] and #got.items == 2, "one hit ring and the plain one: " .. got.g)
+	Check(Near(Sim(offers, snap, 10, nil).g, 12), "one ring for the budget of one")
+
+	-- Two set pieces, each worse than what is worn, together better by the bonus.
+	local snap2 = Snap({ [1] = Item("INVTYPE_HEAD", 10), [5] = Item("INVTYPE_CHEST", 10) })
+	local helm = Item("INVTYPE_HEAD", 8, { set = "S", buyout = 10 })
+	local chest = Item("INVTYPE_CHEST", 9, { set = "S", buyout = 10 })
+	local got2 = Sim({ helm, chest }, snap2, 100, nil)
+	Check(Near(got2.g, 3) and #got2.items == 2, "a set bonus from two new pieces: " .. got2.g)
+	-- The same two as offers that aren't upgrades alone; a plain one that isn't is left out.
+	local worse = Item("INVTYPE_HEAD", 9, { buyout = 1 })
+	local got2b = Sim({}, snap2, 100, nil, nil, nil, nil, { helm, chest, worse })
+	local has2 = {}
+	for _, a in ipairs(got2b.items) do has2[a.offer] = true end
+	Check(Near(got2b.g, 3) and has2[helm] and has2[chest] and not has2[worse], "set pieces that aren't upgrades alone, together")
+	-- A one-hander and a shield, each losing to the worn two-hander alone, beat it together.
+	local snap5 = Snap({ [16] = Item("INVTYPE_2HWEAPON", 30) })
+	local mace = Item("INVTYPE_WEAPON", 18, { buyout = 10 })
+	local shield = Item("INVTYPE_SHIELD", 16, { buyout = 10 })
+	local got5 = Sim({}, snap5, 100, nil, nil, nil, nil, { mace, shield })
+	Check(Near(got5.g, 4) and #got5.items == 2, "a one-hander and a shield that aren't upgrades alone, together: " .. got5.g)
+
+	-- Worn hit gloves: plain gloves that lose points alone are worth it beside a hit ring that
+	-- fills the cap.
+	local snap3 = Snap({ [10] = Item("INVTYPE_HAND", 10, { hit = 6 }), [11] = Item("INVTYPE_FINGER", 0), [12] = Item("INVTYPE_FINGER", 0) })
+	local gloves = Item("INVTYPE_HAND", 7, { buyout = 10 })
+	local ring = Item("INVTYPE_FINGER", 15, { hit = 10, buyout = 10 })
+	local got3 = Sim({ gloves, ring }, snap3, 100, nil)
+	-- worn: 4 + 6 hit = 10. Ring alone: 4 + 5 + 10 hit (of 16) = 19, +9. Gloves alone: 7, -3.
+	-- Both: 7 + 5 + 10 hit = 22, +12.
+	local every3 = EveryOutfit(snap3, { gloves, ring }, 100, nil, Toy)
+	Check(Near(every3, 12) and Near(got3.g, every3) and #got3.items == 2, "plain gloves taking off hit past the cap: " .. got3.g .. " vs " .. every3)
+
+	-- No answer from the scorer: nil.
+	local function None() return nil end
+	Check(Sim(offers, snap, 100, nil, None) == nil, "no outfit value: nil")
+	Check(Sim(offers, snap, 100, nil, nil, None) == nil, "no totals: nil")
+	Check(Sim(offers, snap, 100, nil, nil, nil, None) == nil, "no worth of totals: nil")
+	-- Too many sets of totals: it stops and says so.
+	local max = P.MAX_STATES
+	P.MAX_STATES = 1
+	local many = Sim(offers, snap, 100, nil)
+	P.MAX_STATES = max
+	Check(many and many.tooMany, "too many sets of totals: it says so")
+	-- A scorer whose totals leave hit out (hit on a helmet and a ring, of two kinds, said to
+	-- add up): the winner, scored whole, disagrees. Helmet 10 + ring 4 + 10 hit (of 18) = 24,
+	-- where adding up says 20 + 12 = 32.
+	local snap4 = Snap({ [1] = Item("INVTYPE_HEAD", 0), [11] = Item("INVTYPE_FINGER", 0), [12] = Item("INVTYPE_FINGER", 0) })
+	local hitHelm = Item("INVTYPE_HEAD", 20, { hit = 10, buyout = 10 })
+	local liar = Sim({ hitHelm, hitA }, snap4, 100, nil, nil, function() return {} end, function() return 0 end)
+	Check(liar and liar.mismatch and Near(liar.mismatch, -8), "wrong totals show as a mismatch: " .. tostring(liar and liar.mismatch))
 end
 
 ---------------------------------------------------------------------------------------------

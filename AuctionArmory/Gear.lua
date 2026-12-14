@@ -95,13 +95,24 @@ function G.Snapshot(card, scale)
 	}
 	snap = ns.Compare.Normalize(snap)
 
-	-- Bought but not worn yet: counts as worn.
+	-- Bought but not worn yet: counts as worn where it is an upgrade. One bought from the
+	-- simulated best set counts as worn in the slot the set put it in, upgrade alone or not.
 	for _, entry in ipairs(ns.Bought.Mine()) do
 		local item = G.Item(entry.link, scale)
 		if item then
 			item.bought = entry
-			local best = ns.Compare.Best(ns.Compare.Placements(snap, item))
-			if best and ns.Compare.IsUpgrade(best) then snap = ns.Compare.Apply(snap, item, best) end
+			local placements = ns.Compare.Placements(snap, item)
+			local put
+			if entry.slot then
+				for _, p in ipairs(placements) do
+					if p.slot == entry.slot then put = p end
+				end
+			end
+			if not put then
+				local best = ns.Compare.Best(placements)
+				if best and ns.Compare.IsUpgrade(best) then put = best end
+			end
+			if put then snap = ns.Compare.Apply(snap, item, put) end
 		else
 			missing = missing + 1
 			ns.WhenItemLoaded(entry.link, function() Invalidate() end)

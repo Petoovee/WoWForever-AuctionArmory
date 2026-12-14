@@ -70,7 +70,7 @@ function B.Auction(offer, gear, done)
 	Queue.Hold(true)
 	Wait("auction", function(ok, why)
 		if ok then
-			if gear then ns.Bought.Add(offer.link) end
+			if gear then ns.Bought.Add(offer.link, ns.BudgetStrip.SimulatedSlot(offer)) end
 			ns.Send("PURCHASED", offer, gear)
 		end
 		if done then done(ok, why) end

@@ -189,16 +189,10 @@ end
 -- The best way to wear one or two items of one group together: the gain over the group as
 -- it is, and where each goes ({ { item, slot, gain }, ... }, gain being what that item
 -- adds in that order). nil when they can't all be worn at once.
--- valueFn(snap), optional: what a whole snapshot is worth, for a scorer whose points don't
--- simply add up (Plan's simulation). Without it the group's own scores are added.
-function C.BestWay(snap, items, valueFn)
+function C.BestWay(snap, items)
 	snap = C.Normalize(snap)
 	local groupID = C.GroupOf(items[1].equipLoc)
-	local function Worth(s)
-		if valueFn then return valueFn(s) end
-		return C.GroupScore(s, groupID)
-	end
-	local before = Worth(snap)
+	local before = C.GroupScore(snap, groupID)
 	local bestGain, bestAssign
 
 	local function Worn(s, item)
@@ -214,7 +208,7 @@ function C.BestWay(snap, items, valueFn)
 				for _, it in ipairs(order) do
 					if not Worn(s, it) then return end
 				end
-				local gain = Worth(s) - before
+				local gain = C.GroupScore(s, groupID) - before
 				if not bestGain or gain > bestGain then
 					bestGain = gain
 					bestAssign = {}
@@ -225,9 +219,8 @@ function C.BestWay(snap, items, valueFn)
 			local item = order[i]
 			for _, p in ipairs(C.Placements(s, item)) do
 				local after = C.Apply(s, item, p)
-				local worth = Worth(after)
-				assign[i] = { item = item, slot = p.slot, gain = worth - last }
-				Step(after, i + 1, assign, worth)
+				assign[i] = { item = item, slot = p.slot, gain = C.GroupScore(after, groupID) - last }
+				Step(after, i + 1, assign, C.GroupScore(after, groupID))
 				assign[i] = nil
 			end
 		end

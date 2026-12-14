@@ -2,12 +2,14 @@
 
 ## Unreleased
 
-- **Simulated best set (testing, off by default).** A new setting, "Simulate the best set", on
-  the settings page. With Gear Judge as the scorer, the best set is then the best outfit from
-  what you wear and the offers within the budget, each outfit scored whole: hit past a cap, set
-  bonuses and meta gems count, so two items that are each the best alone are no longer picked
-  together when they are worth less together. With Pawn it changes nothing (Pawn's points add
-  up).
+- **Simulated best set (testing, off by default).** A new setting, "Simulate the best set", under
+  Gear Judge in "Scored with" on the settings page. With Gear Judge as the scorer, the best set
+  is then the best outfit from what you wear and the offers within the budget, scored as Gear
+  Judge scores the whole character: hit past a cap, set bonuses and meta gems count, so two
+  items that are each the best alone are no longer picked together when they are worth less
+  together, and set pieces, or a one-hander and an off-hand, that aren't upgrades alone can be
+  picked together.
+- Settings page: a scorer is no longer marked "can't load" just because it loads on demand.
 - Best set: a shield is no longer passed over because a stronger, cheaper one-hander could go
   in the off hand; the set can now be that one-hander in the main hand beside the shield.
 

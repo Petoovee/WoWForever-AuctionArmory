@@ -1,7 +1,7 @@
 -- AuctionArmory: Settings
 -- The settings page, a page in the game's own Settings window (AddOns list), opened from
--- the button on the tabs. It holds the scorer to use and whether the best set is simulated.
--- Everything else lives on the tabs.
+-- the button on the tabs. It holds the scorer to use, with Gear Judge's own option under it
+-- (whether the best set is simulated). Everything else lives on the tabs.
 
 local _, ns = ...
 local S = {}
@@ -11,7 +11,11 @@ local W = ns.Widgets
 local panel, category
 local scorerTicks = {}
 local scorerHeading, scorerNote, reload
-local simHeading, simTick, simNote
+local simTick
+
+-- The scorer whose entry has the simulation option under it: the one whose points don't
+-- simply add up.
+local SIM_SCORER = "AuctionArmory_GearJudge"
 
 local function Refresh()
 	if not panel or not panel:IsVisible() then return end
@@ -21,6 +25,7 @@ local function Refresh()
 	local loaded = ns.Scorer.Chosen()
 	local want = ns.db.scorer or (loaded and loaded.addon)
 	for _, t in ipairs(scorerTicks) do t:Hide() end
+	simTick:Hide()
 	local y = -92
 	for i, s in ipairs(installed) do
 		local t = scorerTicks[i]
@@ -38,6 +43,15 @@ local function Refresh()
 		t:SetChecked(s.addon == want)
 		t:Show()
 		y = y - 24
+		if s.addon == SIM_SCORER then
+			-- Its option, indented under it; dimmed while it isn't the scorer in use.
+			simTick:ClearAllPoints()
+			simTick:SetPoint("TOPLEFT", 42, y)
+			simTick:SetChecked(ns.db.budget.simulate)
+			simTick:SetDim(not (loaded and loaded.addon == s.addon and ns.Scorer.Has("GearValue")))
+			simTick:Show()
+			y = y - 24
+		end
 	end
 	local switching = loaded and want ~= loaded.addon
 	if #installed == 0 then
@@ -50,16 +64,6 @@ local function Refresh()
 	scorerNote:ClearAllPoints()
 	scorerNote:SetPoint("TOPLEFT", 16, y - 2)
 	reload:SetShown(switching and true or false)
-
-	-- The best set: simulated or added up. Below the scorers, whose list grows.
-	simHeading:ClearAllPoints()
-	simHeading:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, switching and -40 or -18)
-	simTick:SetChecked(ns.db.budget.simulate)
-	if not ns.Scorer.Ready() or ns.Scorer.Has("GearValue") then
-		simNote:SetText("Off: each item's gain is added up as if it were bought alone.")
-	else
-		simNote:SetText(ns.Scorer.Label() .. "'s points add up, so this changes nothing with it.")
-	end
 end
 
 local function Create()
@@ -80,19 +84,15 @@ local function Create()
 	reload:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, -6)
 	reload:Hide()
 
-	simHeading = W.Heading(panel, "Best set", 12)
 	simTick = W.Tick(panel, "Simulate the best set (testing)", function(on)
 		ns.db.budget.simulate = on
 		ns.Send("BUDGET_CHANGED")
 	end)
-	simTick:SetPoint("TOPLEFT", simHeading, "BOTTOMLEFT", 2, -8)
 	simTick.tip = "Finds the best outfit from what you wear and the offers within the budget: "
-		.. "every slot keeps its item or takes an offer, and each outfit is scored whole, so hit "
-		.. "past a cap, set bonuses and meta gems count. For a scorer whose points don't simply "
-		.. "add up: Gear Judge."
-	simNote = W.Text(panel, 11, "dim")
-	simNote:SetWidth(520)
-	simNote:SetPoint("TOPLEFT", simTick, "BOTTOMLEFT", -2, -6)
+		.. "every slot keeps its item or takes an offer, and each outfit is scored whole by Gear "
+		.. "Judge, so hit past a cap, set bonuses and meta gems count. Off: each item's gain is "
+		.. "added up as if it were bought alone."
+	simTick:Hide()
 
 	panel:SetScript("OnShow", Refresh)
 

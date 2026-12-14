@@ -176,7 +176,12 @@ local function FillRow(row, line)
 	W.SetColor(cells.net, priceColor)
 	W.FitMoney(cells.net, r.net, COLUMNS[4].width - 8)
 	W.SetColor(cells.per, priceColor)
-	W.FitMoney(cells.per, r.perPoint, COLUMNS[5].width - 8)
+	if r.perPoint == math.huge then
+		-- No gain of its own: an item of the simulated set that pays off beside another.
+		cells.per:SetText("–")
+	else
+		W.FitMoney(cells.per, r.perPoint, COLUMNS[5].width - 8)
+	end
 	row.buy:Show()
 	if o.craft then
 		-- The materials box: they are bought one at a time, so the whole cost needn't be there.
@@ -304,7 +309,22 @@ local function Rebuild()
 	end
 	local opts = ns.Filters.UpgradesOptions(card, scale, setShown)
 	if setShown then
-		opts.set = ns.BudgetStrip.Set(ns.Results.Eligible(offers, opts), snap, scale)
+		local more = ns.BudgetStrip.Simulated() and ns.Results.Eligible(ns.Scan.Ready(), opts) or nil
+		opts.set = ns.BudgetStrip.Set(ns.Results.Eligible(offers, opts), snap, scale, more)
+		-- A set item that isn't an upgrade alone (the simulation can pick one) is listed too.
+		local listed, all = {}, nil
+		for _, o in ipairs(offers) do listed[o] = true end
+		for _, a in ipairs(opts.set) do
+			if not listed[a.offer] then
+				if not all then
+					all = {}
+					for i, o in ipairs(offers) do all[i] = o end
+				end
+				all[#all + 1] = a.offer
+				listed[a.offer] = true
+			end
+		end
+		offers = all or offers
 	end
 	view = ns.Results.Build(offers, snap, opts)
 	ns.Prices.Want(view.visible, #offers - #view.visible)

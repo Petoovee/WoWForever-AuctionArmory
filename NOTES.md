@@ -147,9 +147,13 @@ item's `RequiredSkillRank`; `SkillLineAbility.MinSkillLineRank` is 0 or 1 in thi
    `MSC.RatingIndexMap`, `MSC:GetRatingPercent`, `MSC.IsForever` (`grep -n "function
    MSC.GetItemScore" "$ADDONS"/SharpiesGearJudge/*.lua` and so on). If one goes, consumables
    are listed without a score; an error from them is reported once.
-   The simulated best set uses `MSC:GetTotalCharacterScore`, `MSC.ForeverHitCapCorrection`,
-   `MSC.ForeverExpertiseCorrection`, `MSC.HitRatingOf` and `MSC.ExpertiseRatingOf`. If one
-   goes, the best set adds items' points up instead.
+   The simulated best set uses `MSC:GetTotalCharacterScore`, `MSC.GetItemScore`,
+   `MSC.SetBonusScores`, `MSC:CheckMetaRequirements`, `MSC.GetGemStatsByID`,
+   `MSC.SafeGetItemStats`, `MSC:GetItemGems`, `SGJ_Settings.GemMode`,
+   `MSC.ForeverHitCapCorrection`, `MSC.ForeverExpertiseCorrection`, `MSC.HitRatingOf` and
+   `MSC.ExpertiseRatingOf`. If one goes, the best set adds items' points up instead. The
+   connector's split mirrors how `MSC:GetTotalCharacterScore` adds up set bonuses and the
+   meta gem: if Gear Judge changes that, the best set's summary shows a mismatch in red.
 3. Run the checks above.
 
 ## The AA leveling scales, gone
@@ -240,18 +244,22 @@ The code checks these, and falls back where it can, but nobody has watched them 
 - Finding the scorer: `C_AddOns.GetAddOnMetadata(name, "X-AuctionArmory-Scorer")` for an
   addon that isn't loaded yet, and the game following the links into `~/src` (Wine follows
   Linux links). If either fails, the status line says no scorer is installed.
-- Picking a scorer with none chosen: the fourth value of `C_AddOns.GetAddOnInfo` being false
-  for a scorer whose dependency is missing (AuctionArmory_GearJudge without Sharpie's Gear
-  Judge). If it isn't, that scorer is picked and the status line says it couldn't be loaded;
-  ticking Pawn's on the settings page and reloading gets round it.
+- Picking a scorer with none chosen: `C_AddOns.GetAddOnInfo`'s fourth value is false for every
+  scorer, since they load on demand (seen 2026-12-15: both marked "can't load" on the settings
+  page while Gear Judge scored). The reason, its fifth value, is taken to be "DEMAND_LOADED"
+  for those and something else (such as "DEP_MISSING") for a scorer whose dependency is
+  missing; only that reason has not been seen yet. If it's wrong, the settings page marks
+  scorers wrongly again, and with none chosen the first by name is picked; ticking one on the
+  settings page and reloading gets round it.
 - AuctionArmory_GearJudge: how long a scan takes. Each `ScoreItem` is a whole-character
   evaluation (answers are kept per link, but every new item is one).
 - AuctionArmory_GearJudge: consumable scores against what Gear Judge says of the same stats
   (the rating conversion for hit, crit and defense in particular).
-- The simulated best set (setting "Simulate the best set", off by default): how long it takes
-  on a big auction house (every outfit tried is one `MSC:GetTotalCharacterScore`; outfits are
-  remembered within one search, and it runs again when the budget or the offers change), and
-  whether its sets beat the added-up ones by what Gear Judge's tooltip says once worn.
+- The simulated best set (setting "Simulate the best set" under Gear Judge in "Scored with",
+  off by default): that the connector's split adds up against the real Gear Judge (no red
+  mismatch in the summary), with set pieces, gems and a meta gem in particular; how long it
+  takes in game; and whether its sets beat the added-up ones by what Gear Judge's tooltip says
+  once worn.
 - `ITEM_KEY_ITEM_INFO_RECEIVED`. `C_AuctionHouse.GetItemKeySampleLink` exists but was seen
   (2026-12-03) to give nothing for variants, even with the key's info loaded: a variant's
   link is built from VariantData instead, and a row with no variant uses the plain item link

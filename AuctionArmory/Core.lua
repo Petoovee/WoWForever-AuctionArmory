@@ -231,9 +231,11 @@ function ns.Num(x)
 end
 
 -- "+49%" or "+12" (points), as gains are shown.
+-- A loss (an item of the simulated set that pays off beside another) shows as "-12".
 function ns.GainText(gain, pct)
-	if pct then return "+" .. ns.Num(pct) .. "%" end
-	return "+" .. ns.Num(gain)
+	local v = pct or gain
+	local text = ((v or 0) < 0 and "" or "+") .. ns.Num(v)
+	return pct and text .. "%" or text
 end
 
 function ns.Print(msg)

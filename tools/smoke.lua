@@ -24,7 +24,13 @@ _G.strmatch = string.match
 _G.tinsert = table.insert
 function _G.issecretvalue() return false end
 function _G.securecallfunction(fn, ...) return fn(...) end
-function _G.BreakUpLargeNumbers(n) return tostring(n) end
+-- As the game's: an error for a number that isn't finite.
+function _G.BreakUpLargeNumbers(n)
+	if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+		error("bad argument #1 to 'BreakUpLargeNumbers' (must be a finite number)", 2)
+	end
+	return tostring(n)
+end
 function _G.IsModifiedClick() return false end
 _G.ChatEdit_InsertLink = noop
 
@@ -506,7 +512,10 @@ local LOADABLE = { AuctionArmory_GearJudge = false }
 local demanded = {}
 _G.C_AddOns = {
 	GetNumAddOns = function() return #ADDONS end,
-	GetAddOnInfo = function(i) return ADDONS[i], ADDONS[i], "", LOADABLE[ADDONS[i]] ~= false end,
+	-- As the game answers: every load-on-demand addon is "not loadable", the reason saying why.
+	GetAddOnInfo = function(i)
+		return ADDONS[i], ADDONS[i], "", false, LOADABLE[ADDONS[i]] == false and "DEP_MISSING" or "DEMAND_LOADED"
+	end,
 	GetAddOnMetadata = function(name, field) return META[name] and META[name][field] end,
 	LoadAddOn = function(name)
 		demanded[#demanded + 1] = name
@@ -549,6 +558,13 @@ Run(2)
 Check(#demanded == 1 and demanded[1] == "AuctionArmory_Pawn", "scorer loaded on demand at login (the one that can load)")
 Check(ns.Scorer.Ready(), "scorer ready")
 Check(ns.Scorer.Label() == "Pawn", "scorer is Pawn")
+Check(ns.GainText(12) == "+12" and ns.GainText(-3) == "-3" and ns.GainText(-3, -10) == "-10%", "gain text signs a loss")
+do
+	local marks = {}
+	for _, sc in ipairs(ns.Scorer.Installed()) do marks[sc.addon] = sc.loadable end
+	Check(marks.AuctionArmory_Pawn == true and marks.AuctionArmory_GearJudge == false,
+		"scorers: one that loads on demand can load; one missing what it scores with can't")
+end
 Check(PawnCommon.Scales["\"Classic\":SHAMAN1"].PerCharacterOptions["Oxxy Mendhand"].Visible == true,
 	"1.1.x's AA leveling scales undone: the hidden scale shown again")
 Check(AuctionArmory_PawnDB == nil, "1.1.x's AA leveling scales undone: the record forgotten")
@@ -708,6 +724,27 @@ Run(2)
 Check(#ns.db.bought == 1, "purchase written down as bought")
 Check(cap.buyout == 2500, "price looked up again after buying (" .. tostring(cap.buyout) .. ")")
 
+-- Bought gear counts as worn where it is an upgrade; one bought from the simulated set, in its
+-- slot even if it isn't (the Worn Cap, below the Fine Cap just bought).
+do
+	local card = ns.Roster.Me()
+	local scale = ns.Scorer.ScaleFor(card)
+	local function Head()
+		local snap = ns.Gear.Snapshot(card, scale)
+		return snap and snap.slots[1] and snap.slots[1].itemID
+	end
+	Check(Head() == 101, "bought upgrade counts as worn")
+	local entry = { link = Link(100), itemID = 100, to = ns.Roster.MyKey(), at = 0 }
+	table.insert(ns.db.bought, entry)
+	ns.Send("BOUGHT_CHANGED")
+	Check(Head() == 101, "a bought item that isn't an upgrade doesn't count as worn")
+	entry.slot = 1
+	ns.Send("BOUGHT_CHANGED")
+	Check(Head() == 100, "one bought from the simulated set counts as worn in its slot")
+	table.remove(ns.db.bought)
+	ns.Send("BOUGHT_CHANGED")
+end
+
 -- The best set.
 ns.db.budget.on, ns.db.budget.buyout = true, 6000
 ns.Send("BUDGET_CHANGED")
@@ -715,23 +752,27 @@ Run(2)
 local set = ns.BudgetStrip.LastSet()
 Check(set and set.b <= 6000 and #set.items > 0, "best set chosen (" .. (set and #set.items or 0) .. " items, " .. (set and set.b or 0) .. "c)")
 
--- The simulated best set, with a scorer that can value a whole outfit: here Pawn's points added
--- up, so it must come to the same gain as the ladder's set.
+-- The simulated best set, with a scorer that can value a whole outfit and has no totals that
+-- don't add up: here Pawn's points added up, so it must come to the same gain as the ladder's
+-- set.
 do
-	local has, gearValue = ns.Scorer.Has, ns.Scorer.GearValue
-	ns.Scorer.Has = function(name) return name == "GearValue" or has(name) end
+	local S = ns.Scorer
+	local has, gearValue, totals, totalsValue = S.Has, S.GearValue, S.Totals, S.TotalsValue
+	S.Has = function(name) return name == "GearValue" or name == "Totals" or name == "TotalsValue" or has(name) end
 	ns.Scorer.GearValue = function(links, scale)
 		local total = 0
 		for _, link in pairs(links) do total = total + (ns.Scorer.ItemValue(link, scale) or 0) end
 		return total
 	end
+	S.Totals = function() return {} end
+	S.TotalsValue = function() return 0 end
 	ns.db.budget.simulate = true
 	ns.Send("BUDGET_CHANGED")
 	Run(2)
 	local sim = ns.BudgetStrip.LastSet()
 	Check(sim and set and sim ~= set and math.abs(sim.g - set.g) < 1e-6 and sim.b <= 6000,
 		"simulated best set (" .. tostring(sim and sim.g) .. " points, added up " .. tostring(set and set.g) .. ")")
-	ns.Scorer.Has, ns.Scorer.GearValue = has, gearValue
+	S.Has, S.GearValue, S.Totals, S.TotalsValue = has, gearValue, totals, totalsValue
 	ns.db.budget.simulate = false
 	ns.Send("BUDGET_CHANGED")
 	Run(2)
@@ -945,17 +986,26 @@ do
 			end
 			return total
 		end,
-		-- A whole outfit: 10 points an item; 3 hit rating on each.
+		-- A whole outfit: 10 points an item; 3 hit rating on each. item:8 and item:10 are set
+		-- 501, whose two pieces give 3.5 Strength (7 points) and 2 hit rating.
 		GetTotalCharacterScore = function(_, gear)
-			local n = 0
-			for _ in pairs(gear) do n = n + 1 end
-			return n * 10, { ITEM_MOD_HIT_RATING_SHORT = n * 3 }
+			local n, set = 0, 0
+			for _, link in pairs(gear) do
+				n = n + 1
+				local id = tonumber(link:match("item:(%d+)"))
+				if id == 8 or id == 10 then set = set + 1 end
+			end
+			local score, hit = n * 10, n * 3
+			if set >= 2 then score, hit = score + 7, hit + 2 end
+			return score, { ITEM_MOD_HIT_RATING_SHORT = hit }, nil, set > 0 and { [501] = set } or {}
 		end,
+		SetBonusScores = { [501] = { [2] = { stats = { ITEM_MOD_STRENGTH_SHORT = 3.5, ITEM_MOD_HIT_RATING_SHORT = 2 } } } },
 		HitRatingOf = function(t) return t.ITEM_MOD_HIT_RATING_SHORT or 0 end,
 		ExpertiseRatingOf = function() return 0 end,
 		-- Past 6 hit rating, hit counts for nothing: -1 a point here.
 		ForeverHitCapCorrection = function(_, old, new) return -(math.max(new, 6) - math.max(old, 6)) end,
 		ForeverExpertiseCorrection = function() return 0 end,
+		SafeGetItemStats = function() return { ITEM_MOD_STRENGTH_SHORT = 5 } end,
 	}
 	LoadTOC("AuctionArmory_GearJudge")
 	local G = got.scorer
@@ -981,6 +1031,21 @@ do
 	local three = G.GearValue({ [1] = "item:1", [2] = "item:2", [3] = "item:3" }, spec)
 	Check(one and three and math.abs((three - one) - 17) < 1e-9, "Gear Judge: whole outfits, hit past the cap discounted: " .. tostring(one) .. ", " .. tostring(three))
 	Check(G.GearValue({}, "PAWN_SCALE") == nil, "Gear Judge: no outfit value on another scale")
+	local t8 = G.Totals("item:8", spec, 1)
+	Check(t8 and t8.hit == 3 and t8["set:501"] == 1, "Gear Judge: an item's part of the totals")
+	-- The whole less what its totals are worth adds up: 10 points an item, set bonus and hit
+	-- past the cap (on the totals' side) and all.
+	for _, outfit in ipairs({ { [1] = "item:1" }, { [1] = "item:8", [3] = "item:10", [5] = "item:1" } }) do
+		local sum, n = {}, 0
+		for slot, link in pairs(outfit) do
+			n = n + 1
+			for k, v in pairs(G.Totals(link, spec, slot)) do sum[k] = (sum[k] or 0) + v end
+		end
+		local rest = G.GearValue(outfit, spec) - G.TotalsValue(sum, spec)
+		Check(math.abs(rest - n * 10) < 1e-9, ("Gear Judge: %d item(s) less their totals add up: %s"):format(n, tostring(rest)))
+	end
+	Check(G.Totals("item:loading", spec, 1) == nil and G.Totals("item:1", "PAWN_SCALE", 1) == nil
+		and G.TotalsValue({}, "PAWN_SCALE") == nil, "Gear Judge: no totals while loading or on another scale")
 	local before = asked
 	changedFn()
 	Check(got.changed == 0, "Gear Judge: a change waits a moment")
@@ -995,6 +1060,16 @@ end
 
 -- Settings.
 ns.Settings.Open()
+do
+	local page, sim
+	for _, f in ipairs(frames) do
+		if rawget(f, "name") == ns.TITLE and f.scripts.OnShow then page = f end
+		if type(rawget(f, "tip")) == "string" and f.tip:find("^Finds the best outfit") then sim = f end
+	end
+	if page then page.scripts.OnShow(page) end
+	-- Gear Judge's entry is in the list (its addon can't load here): its option under it, dimmed.
+	Check(page and sim and sim:IsShown(), "settings: the simulation option under Gear Judge")
+end
 Fire("AUCTION_HOUSE_CLOSED")
 Run(1)
 

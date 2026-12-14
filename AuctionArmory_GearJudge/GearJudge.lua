@@ -10,7 +10,7 @@
 -- itemScore): the number its tooltip shows, in the slot it would go to.
 --
 -- Items go through Gear Judge's public API only. Consumables (StatsValue) and whole outfits
--- (GearValue, for the simulated best set) have no public call, so those parts use Gear
+-- (GearValue, Totals, TotalsValue: the simulated best set) have no public call, so those parts use Gear
 -- Judge's internals, guarded: if a Gear Judge update changes them, consumables are listed
 -- without a score, the best set adds items' points up as with Pawn, and nothing else is
 -- affected.
@@ -155,50 +155,169 @@ end
 ---------------------------------------------------------------------------------------------
 -- A whole outfit (the simulated best set): Gear Judge's internals, guarded
 ---------------------------------------------------------------------------------------------
+-- Gear Judge's total for an outfit (MSC:GetTotalCharacterScore) is every item's own score
+-- (with weapon skill, which looks only at the two hands) plus what some totals across the
+-- outfit are worth: pieces of each set (set bonuses), gem colors (whether the meta gem
+-- works), and on Forever total hit and expertise on their true curves (past a cap they count
+-- for less), as Gear Judge prices a single swap. GearValue is that whole; Totals is an
+-- item's part of those totals, TotalsValue what a set of them is worth, so that GearValue
+-- less TotalsValue of the outfit's totals adds up item by item. AuctionArmory checks that on
+-- the set it picks. Gear Judge's defense-floor penalty of its single swaps isn't applied.
+-- nil when Gear Judge's internals aren't as expected.
+
+local function Weights(scale)
+	local msc = _G.MSC
+	if type(msc) ~= "table" or type(msc.GetTotalCharacterScore) ~= "function"
+		or type(msc.GetCurrentWeights) ~= "function" or type(msc.GetItemScore) ~= "function"
+		or type(msc.HitRatingOf) ~= "function" or type(msc.ExpertiseRatingOf) ~= "function" then
+		return nil
+	end
+	local weights, key = msc.GetCurrentWeights()
+	if type(weights) ~= "table" or key ~= scale then return nil end
+	return msc, weights, key
+end
 
 -- Hit and expertise on the worn gear, as Gear Judge's own total reads them: the point their
 -- curves are measured from. Kept until Gear Judge's scores change.
 local worn
 
--- What an outfit ({ [slotID] = link }) is worth: Gear Judge's total for the whole character
--- (every item's score, set bonuses, gems and the meta gem, weapon skill), with hit and
--- expertise on their true curves (past a cap they count for less), as Gear Judge prices a
--- single swap. Only the difference between two outfits counts. nil when Gear Judge's internals
--- aren't as expected. The defense floor penalty of Gear Judge's single swaps isn't applied.
-function G.GearValue(links, scale)
-	local msc = _G.MSC
-	if type(links) ~= "table" or not G.ScaleExists(scale) then return nil end
-	if type(msc) ~= "table" or type(msc.GetTotalCharacterScore) ~= "function"
-		or type(msc.GetCurrentWeights) ~= "function" then
-		return nil
+-- What total hit and expertise are worth beyond the weights' own price: Gear Judge's true
+-- curves from the character's own hit (as it does for what you wear). 0 off Forever.
+local function Caps(msc, weights, key, hit, exp)
+	if not msc.IsForever then return 0 end
+	if not worn or worn.key ~= key then
+		local wornGear = {}
+		for slot = 1, 19 do wornGear[slot] = GetInventoryItemLink("player", slot) end
+		local _, wornTotals = msc:GetTotalCharacterScore(wornGear, weights, key)
+		if type(wornTotals) ~= "table" then return nil end
+		worn = { key = key, totals = wornTotals }
 	end
-	local weights, key = msc.GetCurrentWeights()
-	if type(weights) ~= "table" or key ~= scale then return nil end
+	local value = 0
+	if type(msc.ForeverHitCapCorrection) == "function" then
+		value = value + (tonumber(msc.ForeverHitCapCorrection(weights, msc.HitRatingOf(worn.totals), hit, false)) or 0)
+	end
+	if type(msc.ForeverExpertiseCorrection) == "function" then
+		value = value + (tonumber(msc.ForeverExpertiseCorrection(weights, msc.ExpertiseRatingOf(worn.totals), exp, false)) or 0)
+	end
+	return value
+end
+
+-- What an outfit ({ [slotID] = link }) is worth: Gear Judge's total with hit and expertise on
+-- their curves. Only the difference between two outfits counts.
+function G.GearValue(links, scale)
+	if type(links) ~= "table" or not G.ScaleExists(scale) then return nil end
+	local msc, weights, key = Weights(scale)
+	if not msc then return nil end
 	local gear = {}
 	for slot, link in pairs(links) do gear[slot] = link end
 	local score, totals = msc:GetTotalCharacterScore(gear, weights, key)
 	score = tonumber(score)
-	if not score then return nil end
+	if not score or type(totals) ~= "table" then return nil end
+	local caps = Caps(msc, weights, key, msc.HitRatingOf(totals), msc.ExpertiseRatingOf(totals))
+	if not caps then return nil end
+	return score + caps
+end
 
-	if msc.IsForever and type(totals) == "table" then
-		if not worn or worn.key ~= key then
-			local wornGear = {}
-			for slot = 1, 19 do wornGear[slot] = GetInventoryItemLink("player", slot) end
-			local _, wornTotals = msc:GetTotalCharacterScore(wornGear, weights, key)
-			if type(wornTotals) ~= "table" then return nil end
-			worn = { key = key, totals = wornTotals }
-		end
-		-- (false: from the character's own hit, as Gear Judge does for what you wear)
-		if type(msc.ForeverHitCapCorrection) == "function" and type(msc.HitRatingOf) == "function" then
-			score = score + (tonumber(msc.ForeverHitCapCorrection(weights,
-				msc.HitRatingOf(worn.totals), msc.HitRatingOf(totals), false)) or 0)
-		end
-		if type(msc.ForeverExpertiseCorrection) == "function" and type(msc.ExpertiseRatingOf) == "function" then
-			score = score + (tonumber(msc.ForeverExpertiseCorrection(weights,
-				msc.ExpertiseRatingOf(worn.totals), msc.ExpertiseRatingOf(totals), false)) or 0)
+-- The meta gem in an item, as Gear Judge's total finds it (the gems it projects, or the
+-- item's own).
+local function MetaOf(msc, link, slot, weights, key)
+	if type(msc.SafeGetItemStats) ~= "function" then return nil end
+	local stats = msc.SafeGetItemStats(link, slot, weights, key)
+	if type(stats) ~= "table" then return nil end
+	local gemMode = _G.SGJ_Settings and _G.SGJ_Settings.GemMode or 1
+	local projected = (stats.GEMS_PROJECTED and stats.GEMS_PROJECTED > 0) or stats.BONUS_PROJECTED
+	if projected or gemMode ~= 1 then return stats.META_ID end
+	if type(msc.GetItemGems) == "function" then
+		local _, meta = msc:GetItemGems(link)
+		return meta
+	end
+	return nil
+end
+
+-- An item's part of the totals, worn in a slot: { hit, exp, red, yellow, blue, ["set:<id>"],
+-- ["meta:<id>"] }, the ones it has. From Gear Judge's own total for the item alone.
+function G.Totals(link, scale, slot)
+	if not link or not slot or not G.ScaleExists(scale) or not API.ItemLoaded(link) then return nil end
+	local msc, weights, key = Weights(scale)
+	if not msc then return nil end
+	local _, stats, colors, sets = msc:GetTotalCharacterScore({ [slot] = link }, weights, key)
+	if type(stats) ~= "table" then return nil end
+	local t = {}
+	local function Put(name, v)
+		v = tonumber(v) or 0
+		if v ~= 0 then t[name] = v end
+	end
+	Put("hit", msc.HitRatingOf(stats))
+	Put("exp", msc.ExpertiseRatingOf(stats))
+	if type(colors) == "table" then
+		Put("red", colors.RED)
+		Put("yellow", colors.YELLOW)
+		Put("blue", colors.BLUE)
+	end
+	if type(sets) == "table" then
+		for setID, count in pairs(sets) do Put("set:" .. tostring(setID), count) end
+	end
+	local meta = MetaOf(msc, link, slot, weights, key)
+	if meta then Put("meta:" .. tostring(meta), 1) end
+	return t
+end
+
+-- What a set of totals is worth: set bonuses (their stats count toward hit and expertise
+-- too), the meta gem's stats lost when its colors aren't met, and hit and expertise on their
+-- curves. As Gear Judge's total counts them.
+function G.TotalsValue(totals, scale)
+	if type(totals) ~= "table" or not G.ScaleExists(scale) then return nil end
+	local msc, weights, key = Weights(scale)
+	if not msc then return nil end
+	local value, hit, exp = 0, totals.hit or 0, totals.exp or 0
+	local function Score(stats) return tonumber(msc.GetItemScore(stats, weights, key)) or 0 end
+
+	local bonuses = type(msc.SetBonusScores) == "table" and msc.SetBonusScores or {}
+	for name, count in pairs(totals) do
+		local setID = type(name) == "string" and name:match("^set:(.+)$")
+		local scores = setID and (bonuses[tonumber(setID)] or bonuses[setID])
+		if type(scores) == "table" then
+			for req, bonus in pairs(scores) do
+				if count >= (tonumber(req) or math.huge) and type(bonus) == "table" then
+					if bonus.stats then
+						value = value + Score(bonus.stats)
+						hit = hit + (tonumber(msc.HitRatingOf(bonus.stats)) or 0)
+						exp = exp + (tonumber(msc.ExpertiseRatingOf(bonus.stats)) or 0)
+					end
+					if bonus.equiv then
+						-- alternatives (Spell Power for casters, Attack Power for melee): the best
+						local best = 0
+						for stat, v in pairs(bonus.equiv) do
+							local s = Score({ [stat] = v })
+							if s > best then best = s end
+						end
+						value = value + best
+					end
+					if not bonus.stats and not bonus.equiv and bonus.score then
+						value = value + (tonumber(bonus.score) or 0)
+					end
+				end
+			end
 		end
 	end
-	return score
+
+	if not msc.IsVanillaRules and type(msc.CheckMetaRequirements) == "function" then
+		local counts = { RED = totals.red or 0, YELLOW = totals.yellow or 0, BLUE = totals.blue or 0 }
+		for name, n in pairs(totals) do
+			local metaID = type(name) == "string" and tonumber(name:match("^meta:(%d+)$"))
+			if metaID and n > 0 and not msc:CheckMetaRequirements(metaID, counts) then
+				local m = type(msc.GetGemStatsByID) == "function" and msc.GetGemStatsByID(metaID)
+				if type(m) == "table" then
+					if m.stat and weights[m.stat] then value = value - (m.val or 0) * weights[m.stat] end
+					if m.stat2 and weights[m.stat2] then value = value - (m.val2 or 0) * weights[m.stat2] end
+				end
+			end
+		end
+	end
+
+	local caps = Caps(msc, weights, key, hit, exp)
+	if not caps then return nil end
+	return value + caps
 end
 
 ---------------------------------------------------------------------------------------------
