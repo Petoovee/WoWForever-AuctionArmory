@@ -9,6 +9,11 @@
   items that are each the best alone are no longer picked together when they are worth less
   together, and set pieces, or a one-hander and an off-hand, that aren't upgrades alone can be
   picked together.
+- **Frame rate while working:** scanning and the simulated best set now work as much per frame
+  as keeps the game at a frame rate you set on the settings page (59 unless changed), instead
+  of a fixed few milliseconds.
+- Consumables: scopes, sharpening stones and weightstones are scored, as more damage per
+  second on a worn weapon they fit (a scope on a bow, gun or crossbow).
 - Settings page: a scorer is no longer marked "can't load" just because it loads on demand.
 - Best set: a shield is no longer passed over because a stronger, cheaper one-hander could go
   in the off hand; the set can now be that one-hander in the main hand beside the shield.

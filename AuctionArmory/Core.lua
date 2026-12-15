@@ -13,6 +13,7 @@ ns.TITLE = "AuctionArmory"
 
 local ACCOUNT_DEFAULTS = {
 	version = 3,
+	targetFps = 59,     -- the frame rate kept while working over frames (Settings)
 	cards = {},         -- each character's card, by full name (Roster)
 	bought = {},        -- gear bought here and not yet worn (Bought)
 	upgrades = {        -- the buyer's filters on the Upgrades tab
@@ -81,6 +82,49 @@ local function Safe(fn, ...)
 	return xpcall(function() return fn(unpack(args, 1, n)) end, Report)
 end
 ns.Safe = Safe
+
+---------------------------------------------------------------------------------------------
+-- Work over frames, kept to a frame rate
+---------------------------------------------------------------------------------------------
+-- Scoring, the consumable scan and the simulated best set work a slice a frame. The slice is
+-- what is left of a frame at the target frame rate (Settings) once the game's own part of a
+-- frame is taken off: a frame's time less the work done in it, measured on the last frame
+-- with work. GetTime() holds one value per frame. At least MIN_SLICE_MS, so the work goes on
+-- when the game alone is slower than the target.
+
+local MIN_SLICE_MS = 2
+local frame = { at = nil, spent = 0, game = 8 }   -- this frame's start, work in it, the game's part
+
+local function ThisFrame()
+	local now = GetTime()
+	if frame.at ~= now then
+		-- Frames without work in between say nothing of one frame's cost.
+		if frame.at and now - frame.at < 0.25 then
+			frame.game = math.max(0, (now - frame.at) * 1000 - frame.spent)
+		end
+		frame.at, frame.spent = now, 0
+	end
+end
+
+-- The target frame rate, from the settings.
+function ns.TargetFps()
+	local fps = tonumber(ns.db and ns.db.targetFps) or 59
+	return math.max(1, fps)
+end
+
+-- When the work starting now must stop (a debugprofilestop() time), and when it started:
+--   local stopAt, started = ns.WorkUntil() ... ns.WorkDone(started)
+function ns.WorkUntil()
+	ThisFrame()
+	local now = debugprofilestop()
+	local slice = math.max(MIN_SLICE_MS, 1000 / ns.TargetFps() - frame.game - frame.spent)
+	return now + slice, now
+end
+
+-- The work that started at `started` (this frame) is done for this frame.
+function ns.WorkDone(started)
+	frame.spent = frame.spent + math.max(0, debugprofilestop() - started)
+end
 
 ---------------------------------------------------------------------------------------------
 -- Events and messages

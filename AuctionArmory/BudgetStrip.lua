@@ -10,8 +10,8 @@
 -- the list holds only the set.
 -- With "Simulate the best set" on (Settings, under Gear Judge) and a scorer that can value a
 -- whole outfit and the totals that make it not add up (Gear Judge), the set is the best
--- outfit by simulation (Plan.Simulate). The search runs 33 ms a frame; until it is done the
--- summary says how far it is and the list shows the added-up set.
+-- outfit by simulation (Plan.Simulate). The search runs a slice a frame (ns.WorkUntil); until
+-- it is done the summary says how far it is and the list shows the added-up set.
 
 local _, ns = ...
 local BS = {}
@@ -24,7 +24,6 @@ local summaryTip = {}   -- the summary's tooltip lines: { text, red }
 local cache = { sig = nil, plan = nil, simKey = nil, sim = nil }
 local lastSet
 local job        -- the simulation running: { key, co, done, kinds, deadline }
-local SLICE_MS = 33
 
 function BS.Shown() return ns.db and ns.db.budget.on or false end
 
@@ -83,8 +82,10 @@ local driver = CreateFrame("Frame")
 driver:Hide()
 driver:SetScript("OnUpdate", function(self)
 	if not job then self:Hide() return end
-	job.deadline = debugprofilestop() + SLICE_MS
+	local started
+	job.deadline, started = ns.WorkUntil()
 	local ok, err = coroutine.resume(job.co)
+	ns.WorkDone(started)
 	if not ok then
 		cache.sim = { failed = true }
 		local handler = geterrorhandler and geterrorhandler()

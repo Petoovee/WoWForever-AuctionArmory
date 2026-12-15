@@ -80,6 +80,45 @@ for _, st in ipairs(STAT_TEXT) do STAT_KNOWN[st[1]] = true end
 -- target's.
 local STATS_SAID = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true }
 
+-- What more weapon damage (a scope, a sharpening stone) is worth: on each worn weapon it fits
+-- (mask: bit n for weapon subclass n; nil for any), as damage per second at that weapon's
+-- speed, valued in that slot; the best of them. 0 when no worn weapon fits; nil when the
+-- scorer can't say.
+--   value  function(stats, slot) -> the scorer's points, or nil
+local WEAPON_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2
+
+local function Fits(mask, subClassID)
+	if not mask then return true end
+	return math.floor(mask / 2 ^ subClassID) % 2 == 1
+end
+
+local function Speed(slot)
+	if slot == 18 then
+		local speed = UnitRangedDamage and UnitRangedDamage("player")
+		return speed
+	end
+	if not UnitAttackSpeed then return nil end
+	local main, off = UnitAttackSpeed("player")
+	if slot == 16 then return main end
+	return off
+end
+
+function CT.WeaponDamageValue(damage, mask, value)
+	local best = 0
+	for _, slot in ipairs({ 16, 17, 18 }) do
+		local link = GetInventoryItemLink("player", slot)
+		local classID, subClassID
+		if link then classID, subClassID = select(6, C_Item.GetItemInfoInstant(link)) end
+		local speed = classID == WEAPON_CLASS and subClassID and Fits(mask, subClassID) and Speed(slot)
+		if speed and speed > 0 then
+			local v = value({ ITEM_MOD_DAMAGE_PER_SECOND_SHORT = damage / speed }, slot)
+			if v == nil then return nil end
+			if v > best then best = v end
+		end
+	end
+	return best
+end
+
 -- 30 -> "30 sec", 900 -> "15 min", 7200 -> "2 hours".
 function CT.DurationText(seconds)
 	if seconds % 3600 == 0 then
@@ -281,6 +320,7 @@ local function Rebuild()
 	end
 	local c = ns.db.consumables
 	local scores = {}
+	local weaponScores = {}
 	view = ns.Consumables.Build(rows, {
 		data = ns.ConsumableData or {},
 		value = function(stats)
@@ -289,6 +329,18 @@ local function Rebuild()
 			if v == nil then
 				v = ns.Scorer.StatsValue(stats, scale, card.mana) or false
 				scores[stats] = v
+			end
+			return v or nil
+		end,
+		weaponValue = function(damage, mask)
+			if not scale then return nil end
+			local key = damage .. ":" .. tostring(mask)
+			local v = weaponScores[key]
+			if v == nil then
+				v = CT.WeaponDamageValue(damage, mask, function(stats, slot)
+					return ns.Scorer.StatsValue(stats, scale, card.mana, slot)
+				end) or false
+				weaponScores[key] = v
 			end
 			return v or nil
 		end,

@@ -1,7 +1,8 @@
 -- AuctionArmory: Settings
 -- The settings page, a page in the game's own Settings window (AddOns list), opened from
 -- the button on the tabs. It holds the scorer to use, with Gear Judge's own option under it
--- (whether the best set is simulated). Everything else lives on the tabs.
+-- (whether the best set is simulated), and the frame rate kept while working (scanning,
+-- simulating). Everything else lives on the tabs.
 
 local _, ns = ...
 local S = {}
@@ -12,6 +13,8 @@ local panel, category
 local scorerTicks = {}
 local scorerHeading, scorerNote, reload
 local simTick
+local fpsHeading, fpsLabel, fpsField, fpsNote
+local DEFAULT_FPS, MIN_FPS, MAX_FPS = 59, 5, 240
 
 -- The scorer whose entry has the simulation option under it: the one whose points don't
 -- simply add up.
@@ -64,6 +67,17 @@ local function Refresh()
 	scorerNote:ClearAllPoints()
 	scorerNote:SetPoint("TOPLEFT", 16, y - 2)
 	reload:SetShown(switching and true or false)
+
+	-- Below the scorers, whose list grows.
+	fpsHeading:ClearAllPoints()
+	fpsHeading:SetPoint("TOPLEFT", scorerNote, "BOTTOMLEFT", 0, switching and -40 or -18)
+	-- Also a frame later: an edit box given its text before it is laid out can show nothing.
+	local function ShowFps()
+		fpsField:SetNumber(ns.TargetFps())
+		fpsField:SetCursorPosition(0)
+	end
+	ShowFps()
+	C_Timer.After(0, ShowFps)
 end
 
 local function Create()
@@ -93,6 +107,28 @@ local function Create()
 		.. "Judge, so hit past a cap, set bonuses and meta gems count. Off: each item's gain is "
 		.. "added up as if it were bought alone."
 	simTick:Hide()
+
+	fpsHeading = W.Heading(panel, "While working", 12)
+	fpsLabel = W.Text(panel, 12)
+	fpsLabel:SetText("Frame rate kept while scanning and simulating:")
+	fpsLabel:SetPoint("TOPLEFT", fpsHeading, "BOTTOMLEFT", 2, -12)
+	fpsField = W.NumberField(panel, 44, nil, function(n, self)
+		if not n then n = DEFAULT_FPS end
+		n = math.min(MAX_FPS, math.max(MIN_FPS, math.floor(n)))
+		ns.db.targetFps = n
+		self:SetNumber(n)
+		self:SetCursorPosition(0)
+	end)
+	fpsField:SetPoint("LEFT", fpsLabel, "RIGHT", 8, 0)
+	local fpsUnit = W.Text(panel, 12)
+	fpsUnit:SetText("fps")
+	fpsUnit:SetPoint("LEFT", fpsField, "RIGHT", 6, 0)
+	fpsNote = W.Text(panel, 11, "dim")
+	fpsNote:SetWidth(520)
+	fpsNote:SetWordWrap(true)
+	fpsNote:SetPoint("TOPLEFT", fpsLabel, "BOTTOMLEFT", -2, -8)
+	fpsNote:SetText(("Work is done a slice a frame, as much as keeps the game at this frame rate. Lower "
+		.. "is faster work and a choppier game. Default %d."):format(DEFAULT_FPS))
 
 	panel:SetScript("OnShow", Refresh)
 

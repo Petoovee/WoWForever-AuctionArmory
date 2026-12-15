@@ -121,8 +121,9 @@ local function AsRating(msc, stat, amount)
 end
 
 -- The value of a set of stats (the game's names) on the scale, in the same points as gear.
--- nil when Gear Judge's internals aren't as expected.
-function G.StatsValue(stats, scale, hasMana)
+-- slot: the gear slot they are on, when that matters (weapon damage per second: Gear Judge
+-- weighs ranged and melee apart). nil when Gear Judge's internals aren't as expected.
+function G.StatsValue(stats, scale, hasMana, slot)
 	local msc = _G.MSC
 	if type(stats) ~= "table" or not G.ScaleExists(scale) then return nil end
 	if type(msc) ~= "table" or type(msc.GetItemScore) ~= "function" or type(msc.GetCurrentWeights) ~= "function" then
@@ -149,7 +150,7 @@ function G.StatsValue(stats, scale, hasMana)
 		end
 	end
 	if not any then return 0 end
-	return tonumber(msc.GetItemScore(out, weights, key)) or 0
+	return tonumber(msc.GetItemScore(out, weights, key, slot)) or 0
 end
 
 ---------------------------------------------------------------------------------------------

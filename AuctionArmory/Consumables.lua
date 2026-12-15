@@ -8,7 +8,8 @@
 -- The data (ConsumableData) per item:
 --   { s = { ITEM_MOD_..._SHORT = amount, ... },   -- what its effect adds
 --     h = health restored, m = mana restored, f = true for food or drink with a bonus,
---     d = how long the stats last, in seconds (none: permanent) }
+--     d = how long the stats last, in seconds (none: permanent),
+--     wd = weapon damage it adds, wm = the weapon subclasses it goes on (bit n: subclass n) }
 
 local _, ns = ...
 local K = {}
@@ -40,6 +41,8 @@ end
 -- What one row is worth to the character.
 --   ctx.data      the generated data
 --   ctx.value     function(stats) -> score in the scorer's points, or nil
+--   ctx.weaponValue  function(damage, mask) -> what that much more damage on the best worn
+--                 weapon it fits is worth (0 when none fits), or nil
 --   ctx.hasMana   does the character have mana
 -- Returns { class = "score" | "restore" | "unknown" | "useless", score, health, mana, kind }
 function K.Judge(row, ctx)
@@ -51,6 +54,11 @@ function K.Judge(row, ctx)
 	end
 	local score
 	if d.s and next(d.s) then score = ctx.value(d.s) end
+	-- A scope or a sharpening stone: more weapon damage, on a weapon it fits.
+	if d.wd and ctx.weaponValue then
+		local w = ctx.weaponValue(d.wd, d.wm)
+		if w then score = (score or 0) + w end
+	end
 	local health = d.h or 0
 	local mana = ctx.hasMana and (d.m or 0) or 0
 	out.health, out.mana = health, mana

@@ -13,7 +13,6 @@ local Compare = ns.Compare
 
 local WEAPON_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2
 local ARMOR_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Armor or 4
-local FRAME_BUDGET_MS = 8         -- scoring runs a few milliseconds per frame
 local SAMPLE_WAIT = 4             -- seconds a row waits for a sample link
 local MANY_PENDING = 0.1          -- this share of rows still loading means the client is busy
 local WAIT_LIMIT = 30             -- seconds the scan waits for the client at most
@@ -193,7 +192,7 @@ local function Settle(row, state)
 end
 
 ---------------------------------------------------------------------------------------------
--- Step 2: scoring, a few milliseconds per frame
+-- Step 2: scoring, a slice a frame (ns.WorkUntil)
 ---------------------------------------------------------------------------------------------
 
 local worker = CreateFrame("Frame")
@@ -205,13 +204,14 @@ local said = 0   -- when the status line last heard how far scoring is
 local FinishScoring
 
 worker:SetScript("OnUpdate", function()
-	local start = debugprofilestop()
+	local stopAt, started = ns.WorkUntil()
 	while cursor <= #run.order do
 		local row = run.rows[run.order[cursor]]
 		if row.state ~= "ready" and row.state ~= "drop" then Settle(row, Evaluate(row)) end
 		cursor = cursor + 1
 		run.scored = cursor - 1
-		if debugprofilestop() - start > FRAME_BUDGET_MS then
+		if debugprofilestop() > stopAt then
+			ns.WorkDone(started)
 			if run.phase == "score" and GetTime() - said > STATUS_EVERY then
 				said = GetTime()
 				Changed()
@@ -219,6 +219,7 @@ worker:SetScript("OnUpdate", function()
 			return
 		end
 	end
+	ns.WorkDone(started)
 	worker:Hide()
 	FinishScoring()
 end)

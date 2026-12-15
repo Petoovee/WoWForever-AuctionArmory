@@ -9,7 +9,6 @@ ns.ConsumableScan = CS
 
 local AH = C_AuctionHouse
 local CONSUMABLE_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Consumable or 0
-local FRAME_BUDGET_MS = 4
 
 local run = { phase = "idle", rows = {}, order = {}, kept = {} }
 
@@ -62,13 +61,17 @@ local function Finish()
 end
 
 worker:SetScript("OnUpdate", function()
-	local start = debugprofilestop()
+	local stopAt, started = ns.WorkUntil()
 	while run.cursor <= #run.order do
 		local row = run.rows[run.order[run.cursor]]
 		if row.state ~= "keep" and row.state ~= "drop" then row.state = Evaluate(row) end
 		run.cursor = run.cursor + 1
-		if debugprofilestop() - start > FRAME_BUDGET_MS then return end
+		if debugprofilestop() > stopAt then
+			ns.WorkDone(started)
+			return
+		end
 	end
+	ns.WorkDone(started)
 	worker:Hide()
 	-- Items still loading get a few more passes.
 	local pending = 0

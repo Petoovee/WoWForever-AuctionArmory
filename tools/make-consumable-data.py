@@ -8,11 +8,14 @@ Reads the game's tables for the current Forever build from wago.tools (product "
   SpellEffect             what a spell does (auras, heals, triggered spells, enchants)
   SpellMisc, SpellDuration  how long a spell lasts
   SpellItemEnchantment    what a temporary enchant (an oil, a stone) adds
+  SpellEquippedItems      which weapons an enchant can go on (a scope: ranged ones)
 
 Per item it writes, in the game's stat names (Pawn.lua maps them to Pawn's):
   s = { ITEM_MOD_AGILITY_SHORT = 25, ... }  what its effect adds
   h = health restored, m = mana restored, f = true for food or drink with a bonus,
   d = how long the stats last, in seconds (none: permanent, an armor kit)
+  wd = weapon damage it adds (a scope, a sharpening stone), wm = the weapon subclasses it can
+       go on, as the game's bit mask (bit n: weapon subclass n; none: any weapon)
 Items whose effect isn't understood are left out: the list shows them without a score.
 
 Run from the addon folder:   python3 tools/make-consumable-data.py [--build 1.60.1.71139]
@@ -27,7 +30,8 @@ import tempfile
 import urllib.request
 
 TABLES = ["Item", "ItemXItemEffect", "ItemEffect", "SpellEffect", "SpellMisc", "SpellDuration",
-          "SpellItemEnchantment"]
+          "SpellItemEnchantment", "SpellEquippedItems"]
+WEAPON_CLASS = 2
 UA = {"User-Agent": "AuctionArmory-data-script"}
 
 # Spell effects and auras (the game's numbering).
@@ -133,6 +137,11 @@ class Data:
             if r.get("DifficultyID", "0") == "0":
                 self.duration[r["SpellID"]] = durations.get(r["DurationIndex"], 0)
         self.enchant = {r["ID"]: r for r in t["SpellItemEnchantment"]}
+        # The weapon subclasses a spell's target must be (bit mask), for weapon spells.
+        self.weapon_mask = {}
+        for r in t["SpellEquippedItems"]:
+            if num(r["EquippedItemClass"]) == WEAPON_CLASS:
+                self.weapon_mask[r["SpellID"]] = int(num(r["EquippedItemSubclass"]))
 
     def read_spell(self, spell, out, depth=0, seen=None, value=None):
         """Adds what a spell does to out: stats (s), health (h), mana (m); follows triggers.
@@ -169,7 +178,7 @@ class Data:
                 out["triggered"] = True
                 self.read_spell(trig, out, depth + 1, seen)
             elif effect in (EFFECT_ENCHANT_TEMP, EFFECT_ENCHANT):
-                self.read_enchant(str(misc), out, depth, seen)
+                self.read_enchant(str(misc), out, depth, seen, spell)
             elif effect == EFFECT_APPLY_AURA:
                 if aura == AURA_MOD_STAT:
                     if misc == -1:
@@ -242,7 +251,7 @@ class Data:
                     out["triggered"] = True
                     self.read_spell(trig, out, depth + 1, seen, value=base)
 
-    def read_enchant(self, enchant_id, out, depth, seen):
+    def read_enchant(self, enchant_id, out, depth, seen, spell=None):
         en = self.enchant.get(enchant_id)
         if not en:
             return
@@ -261,6 +270,11 @@ class Data:
                 key = ITEM_MODS.get(arg)
                 if key:
                     s[key] = s.get(key, 0) + points
+            elif kind == 2 and points:       # weapon damage: on the weapons the spell allows
+                out["wd"] = out.get("wd", 0) + points
+                mask = self.weapon_mask.get(spell)
+                if mask:
+                    out["wm"] = mask
 
     def item(self, item_id):
         out = {}
@@ -271,7 +285,8 @@ class Data:
             self.read_spell(e["SpellID"], out)
         stats = {k: v for k, v in out.get("s", {}).items() if v}
         h, m = round(out.get("h", 0)), round(out.get("m", 0))
-        if not stats and not h and not m:
+        wd = out.get("wd", 0)
+        if not stats and not h and not m and not wd:
             return None
         rec = {}
         if stats:
@@ -284,6 +299,10 @@ class Data:
             rec["f"] = True
         if stats and out.get("d"):
             rec["d"] = round(out["d"] / 1000)
+        if wd:
+            rec["wd"] = wd
+            if out.get("wm"):
+                rec["wm"] = out["wm"]
         return rec
 
 

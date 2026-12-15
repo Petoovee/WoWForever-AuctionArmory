@@ -12,7 +12,9 @@
 --   ScaleExists(id), ScaleLabel(id)
 --   DefaultScale(card)             optional: the scale to use when none was chosen
 --   ItemValue(link, scale)         the item's points; nil while it loads; 0 for no record
---   StatsValue(stats, scale, hasMana)  optional: points for a set of stats (consumables)
+--   StatsValue(stats, scale, hasMana, slot)  optional: points for a set of stats (consumables);
+--                                  slot, when given, is the gear slot they are on (weapon
+--                                  damage per second from a scope: the ranged slot)
 --   GearValue(links, scale)        optional: what a whole outfit ({ [slotID] = link }) is worth,
 --                                  for a scorer whose points don't simply add up (caps, set
 --                                  bonuses); only the difference between two outfits counts.
@@ -200,8 +202,8 @@ function S.ItemValue(link, scale)
 end
 
 -- nil when the scorer can't value a set of stats: consumables are then listed without a score.
-function S.StatsValue(stats, scale, hasMana)
-	local v = Call("StatsValue", stats, scale, hasMana)
+function S.StatsValue(stats, scale, hasMana, slot)
+	local v = Call("StatsValue", stats, scale, hasMana, slot)
 	return type(v) == "number" and v or nil
 end
 

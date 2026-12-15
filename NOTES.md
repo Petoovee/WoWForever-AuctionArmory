@@ -255,6 +255,13 @@ The code checks these, and falls back where it can, but nobody has watched them 
   evaluation (answers are kept per link, but every new item is one).
 - AuctionArmory_GearJudge: consumable scores against what Gear Judge says of the same stats
   (the rating conversion for hit, crit and defense in particular).
+- Pacing work to the target frame rate (`ns.WorkUntil` in Core.lua): it takes `GetTime()` to
+  hold one value through a frame, so the gap between two values is one frame. If it doesn't,
+  the game's part of a frame reads as nearly nothing and the work takes most of each frame
+  (the frame rate drops well below the setting).
+- Weapon damage consumables (scopes, sharpening stones, weightstones): the weapon speeds from
+  `UnitAttackSpeed` and `UnitRangedDamage`, and with Pawn the stat names `Dps`, `MeleeDps`
+  and `RangedDps` (Pawn wasn't installed when this was written; a wrong name scores 0).
 - The simulated best set (setting "Simulate the best set" under Gear Judge in "Scored with",
   off by default): that the connector's split adds up against the real Gear Judge (no red
   mismatch in the summary), with set pieces, gems and a meta gem in particular; how long it

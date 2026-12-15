@@ -473,6 +473,15 @@ if io.open("AuctionArmory/ConsumableData.lua") then
 	-- How long: the well-fed buff, not the eating; an elixir's own.
 	Check(D[724] and D[724].d == 900, "food lasts as long as its Well Fed buff (15 min)")
 	Check(D[3390] and D[3390].d == 3600, "an elixir lasts its hour")
+	-- Weapon damage and the weapons it goes on (bit n: weapon subclass n).
+	local function Bits(mask, list)
+		for _, n in ipairs(list) do if math.floor(mask / 2 ^ n) % 2 ~= 1 then return false end end
+		return true
+	end
+	Check(D[10548] and D[10548].wd == 7 and Bits(D[10548].wm, { 2, 3, 18 }) and not Bits(D[10548].wm, { 7 }),
+		"Sniper Scope: +7 damage on a bow, gun or crossbow")
+	Check(D[2862] and D[2862].wd == 2 and Bits(D[2862].wm, { 7 }) and not Bits(D[2862].wm, { 4 }), "a sharpening stone: bladed weapons")
+	Check(D[3239] and D[3239].wd == 2 and Bits(D[3239].wm, { 4 }) and not Bits(D[3239].wm, { 7 }), "a weightstone: blunt weapons")
 end
 
 print(("%d passed, %d failed"):format(passed, failed))

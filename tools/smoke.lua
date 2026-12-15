@@ -317,6 +317,8 @@ _G.C_Container = {
 _G.BAGS = {}
 
 local WORN = { [1] = Link(100), [11] = Link(110), [16] = Link(120) }
+function _G.UnitAttackSpeed() return 2.5, nil end   -- the Old Mace's
+function _G.UnitRangedDamage() return 0 end
 function _G.GetInventoryItemLink(_, slot) return WORN[slot] end
 function _G.GetInventoryItemID(_, slot) return WORN[slot] and IDOf(WORN[slot]) end
 
@@ -941,6 +943,12 @@ if elixir then
 	box.ok:Click()   -- confirm
 	Run(1)
 	Check(elixir.quantity == 4, "consumable bought")
+	-- Weapon damage: as damage per second on the worn mace (a one-handed mace, subclass 4, 2.5
+	-- speed), in its slot; a scope fits no worn weapon.
+	local slotAsked
+	local function Value(stats, slot) slotAsked = slot return stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT * 10 end
+	Check(ns.ConsumablesTab.WeaponDamageValue(5, 2 ^ 4, Value) == 20 and slotAsked == 16, "a weightstone on the worn mace: 2 DPS")
+	Check(ns.ConsumablesTab.WeaponDamageValue(5, 2 ^ 2 + 2 ^ 3 + 2 ^ 18, Value) == 0, "a scope without a gun or bow: nothing")
 end
 
 if companion and companion.Check then
@@ -1058,6 +1066,37 @@ do
 	_G.AuctionArmory, _G.SharpiesGearJudgeAPI, _G.MSC = realAA, nil, nil
 end
 
+-- Work over frames, kept to the target frame rate: the slice is what a frame at that rate
+-- leaves once the game's own part (a frame's time less the work in it) is taken off.
+do
+	-- In the game GetTime() holds one value a frame while debugprofilestop() runs on.
+	local getTime, frameAt = _G.GetTime, nil
+	_G.GetTime = function() return frameAt end
+	local function NextFrame() frameAt = clock end
+	ns.db.targetFps = 50   -- 20 ms frames
+	local function Slice() local stopAt, started = ns.WorkUntil() return stopAt - started, started end
+	clock = clock + 10      -- long after any work: the game's part is not measured from that gap
+	NextFrame()
+	local first, s1 = Slice()
+	clock = clock + 0.004   -- 4 ms of work
+	ns.WorkDone(s1)
+	clock = clock + 0.008   -- the next frame, 12 ms after its start: the game took 8 ms
+	NextFrame()
+	local second, s2 = Slice()
+	Check(math.abs(second - 12) < 1e-6, "work slice: 20 ms frame less the game's 8 ms: " .. second)
+	local more = Slice()
+	Check(math.abs(more - 12) < 1e-6, "work slice: none spent yet this frame")
+	clock = clock + 0.005
+	ns.WorkDone(s2)
+	Check(math.abs(Slice() - 7) < 1e-6, "work slice: less what was spent this frame")
+	clock = clock + 0.025   -- a heavy frame: 30 ms after its start, 5 ms of it work
+	NextFrame()
+	Check(math.abs(Slice() - 2) < 1e-6, "work slice: at least 2 ms when the game alone is slower")
+	Check(first > 0, "work slice on the first frame")
+	ns.db.targetFps = 59
+	_G.GetTime = getTime
+end
+
 -- Settings.
 ns.Settings.Open()
 do
@@ -1069,6 +1108,19 @@ do
 	if page then page.scripts.OnShow(page) end
 	-- Gear Judge's entry is in the list (its addon can't load here): its option under it, dimmed.
 	Check(page and sim and sim:IsShown(), "settings: the simulation option under Gear Judge")
+	-- The frame rate field shows the setting; emptied, it goes back to 59.
+	Run(1)
+	local fps
+	for _, f in ipairs(frames) do
+		if rawget(f, "SetNumber") and f.parent == page then fps = f end
+	end
+	Check(fps and fps:GetText() == "59", "settings: the frame rate field shows 59: " .. tostring(fps and fps:GetText()))
+	if fps then
+		ns.db.targetFps = 30
+		fps:SetText("")
+		fps.scripts.OnEditFocusLost(fps)
+		Check(ns.db.targetFps == 59 and fps:GetText() == "59", "settings: an emptied frame rate is 59 again")
+	end
 end
 Fire("AUCTION_HOUSE_CLOSED")
 Run(1)

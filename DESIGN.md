@@ -251,7 +251,10 @@ Two steps:
 - **What a scan covers:** after a level up, newly learned kinds or a lower level floor, the
   rows read already are reused only when the scan covered them: the level within the ceiling,
   the kinds asked for, the level floor not lower. Otherwise the list starts a new scan.
-- **Scoring runs a few milliseconds per frame,** so the game stays smooth.
+- **Scoring runs a slice a frame,** as much as keeps the game at the frame rate set on the
+  settings page (59 unless changed): a frame at that rate, less the game's own part of the
+  last frame (its time less the work in it), at least 2 ms. The consumable scan and the
+  simulated best set share the same pacing.
 - **"Can equip right now"** comes from the item's tooltip data (`C_TooltipInfo`): any red
   line means no.
   - **Untrained weapons:** if the only red line is a weapon kind the character can train but
@@ -343,6 +346,11 @@ one pile, so the browse row's lowest price is the price of one piece.
 **What one is worth:** generated data (`ConsumableData.lua`) says, per item, what its effect
 adds (stats, scored by the scorer as in section 2), how long that lasts, and what it restores
 (health, mana). An armor kit's armor counts too. Mana is no use to a character without mana. One the data says nothing about is listed without a score.
+Weapon damage (a scope, a sharpening stone, a weightstone) goes on a worn weapon it fits (the
+data says which weapon kinds: a scope a bow, gun or crossbow): it is that much more damage
+per second at the weapon's speed (`UnitAttackSpeed`, `UnitRangedDamage`), valued in that
+weapon's slot (the scorer's stats value takes the slot; Gear Judge weighs ranged and melee
+weapon DPS apart), the best of the weapons it fits. No worn weapon it fits: no use.
 
 **Kinds:** two consumables are of one kind when their effect text is the same but for the
 numbers ("Restores 70 to 90 health." and "Restores 700 to 900 health."). Food whose bonus is
@@ -448,7 +456,8 @@ or takes an offer, and an outfit is worth what the scorer says the whole of it i
   slots, since only those differ by points that add up.
 - **Checked:** the winner is scored whole once more; if that disagrees with the search's total,
   the summary says by how much (the scorer's split didn't add up).
-- **Over frames:** the search runs 33 ms a frame (about 30 frames a second while it runs); meanwhile the summary says how
+- **Over frames:** the search runs a slice a frame, kept to the frame rate set on the settings
+  page (as scoring, section 4); meanwhile the summary says how
   far it is and the list shows the added-up set. Past 20 000 different totals it stops, says
   so, and the set is added up.
 - **Each item's gain** in the list is what it adds when the set's items are put on in order,
@@ -565,7 +574,8 @@ Upgrade arrows in the bags were here, from the scorer's rule (for Pawn,
 - **Settings page:** opened from the button on the Upgrades tab, and listed in the game's
   own AddOns settings. It holds the scorer to use, with Gear Judge's option indented under
   its entry ("Simulate the best set", section 8; dimmed while Gear Judge isn't the scorer in
-  use). Everything else lives on the tabs (filters, scale).
+  use), and the frame rate kept while scanning and simulating (59 unless changed). Everything
+  else lives on the tabs (filters, scale).
 - **Two save files:** account settings and cards in `AuctionArmoryDB`, the per-character
   rest (scan statistics) in `AuctionArmoryCharDB`.
 - **Debounced events:** gear, bags and skills fire in bursts, so the work runs once after the

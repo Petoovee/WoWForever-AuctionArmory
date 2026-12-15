@@ -54,4 +54,15 @@ return function(K, Check)
 	Check(Names(both) == "1,4,7,9", "best and all: " .. Names(both))
 	local afford = K.Build(rows, { data = data, value = value, all = true, afford = true, money = 50 })
 	Check(#afford.groups == 0, "only what I can afford")
+
+	-- A scope: weapon damage, valued on a worn weapon it fits; no use without one.
+	local scope = { wd = 7, wm = 2 ^ 2 + 2 ^ 3 + 2 ^ 18 }
+	local asked
+	local function WithGun(damage, mask) asked = { damage, mask } return damage * 2 end
+	local judged = K.Judge(Row(20, 14, "Attach a scope to a ranged weapon."), { data = { [20] = scope }, value = value,
+		weaponValue = WithGun })
+	Check(judged.class == "score" and judged.score == 14 and asked[1] == 7 and asked[2] == scope.wm, "a scope scores on a weapon it fits")
+	local none = K.Judge(Row(20, 14, "Attach a scope to a ranged weapon."), { data = { [20] = scope }, value = value,
+		weaponValue = function() return 0 end })
+	Check(none.class == "useless", "a scope without a weapon it fits is no use")
 end

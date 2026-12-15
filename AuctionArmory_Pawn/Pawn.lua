@@ -193,7 +193,7 @@ local MANA_PER_INTELLECT = 15
 
 -- Turns the data's stats into Pawn's for a scale. Health counts as Stamina and mana as
 -- Intellect where the scale weighs neither health nor mana themselves.
-local function PawnStats(stats, scaleName, hasMana)
+local function PawnStats(stats, scaleName, hasMana, slot)
 	local scales = Scales()
 	local values = scales and scales[scaleName] and scales[scaleName].Values or {}
 	local out, caster = {}, nil
@@ -218,15 +218,20 @@ local function PawnStats(stats, scaleName, hasMana)
 			end
 		elseif key == "RESIST_ALL" then
 			Add("AllResist", amount)
+		elseif key == "ITEM_MOD_DAMAGE_PER_SECOND_SHORT" then
+			-- Weapon damage per second (a scope, a sharpening stone): as Pawn gives a weapon's
+			-- DPS to a scale, its own and the ranged or melee one.
+			Add("Dps", amount)
+			Add(slot == 18 and "RangedDps" or "MeleeDps", amount)
 		end
 	end
 	return out
 end
 
 -- The value of a set of stats (the game's names) on a scale, in the same points as gear.
-function P.StatsValue(stats, scaleName, hasMana)
+function P.StatsValue(stats, scaleName, hasMana, slot)
 	if type(stats) ~= "table" or not P.ScaleExists(scaleName) then return nil end
-	local pawnStats = PawnStats(stats, scaleName, hasMana)
+	local pawnStats = PawnStats(stats, scaleName, hasMana, slot)
 	if next(pawnStats) == nil then return 0 end
 	local ok, value = Call("PawnGetItemValue", pawnStats, nil, nil, scaleName, false, false, true)
 	if not ok then return nil end
